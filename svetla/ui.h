@@ -692,7 +692,15 @@ let savedText = "";
 // a look keeps songs right. In the text they are written by name.
 function parse(text, problems = []) {
   const d = { looks:[], effects:[], songs:[], setlist:[] };
-  const rows = text.split("\n").map((r) => r.trim()).filter((r) => r && !r.startsWith("#"));
+  // A line that does not start with "L|", "E|", "S|" or "P|" continues the previous one:
+  // copying long lines from a chat or a note often breaks them in the middle.
+  const rows = [];
+  for (const r0 of text.replace(/\u00a0/g, " ").split(/\r?\n/)) {
+    const r = r0.trim();
+    if (!r || r.startsWith("#")) continue;
+    if (/^[LESP]\|/.test(r) || !rows.length) rows.push(r);
+    else rows[rows.length - 1] = (rows[rows.length - 1] + " " + r).replace(/\s*([,=|@#])\s*/g, "$1").replace(/ {2,}/g, " ");
+  }
   for (const raw of rows) {
     const f = raw.split("|");
     if (f[0] === "L" && f.length === 4) d.looks.push({ name:f[1], a:f[2].toUpperCase(), b:f[3].toUpperCase() });
