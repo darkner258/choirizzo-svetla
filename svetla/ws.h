@@ -4,9 +4,54 @@
 // Jen textové zprávy do 1 kB, bez fragmentace a rozšíření – víc UI nepotřebuje.
 #pragma once
 #include <WiFi.h>
-#include "mbedtls/sha1.h"
-#include "mbedtls/base64.h"
 #include <lwip/sockets.h>
+
+// SHA-1 + base64 jen pro handshake (vlastní, ať nezávisí na verzi mbedTLS v core)
+namespace wsutil {
+inline uint32_t rol(uint32_t v, int n) { return (v << n) | (v >> (32 - n)); }
+inline void sha1(const uint8_t* msg, size_t len, uint8_t out[20]) {
+  uint32_t h[5] = { 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 };
+  size_t total = ((len + 8) / 64 + 1) * 64;
+  for (size_t off = 0; off < total; off += 64) {
+    uint8_t blk[64];
+    for (int j = 0; j < 64; j++) {
+      size_t k = off + j;
+      blk[j] = k < len ? msg[k] : k == len ? 0x80 : 0;
+    }
+    if (off + 64 == total) {                         // délka v bitech na konec
+      uint64_t bits = (uint64_t)len * 8;
+      for (int j = 0; j < 8; j++) blk[63 - j] = (uint8_t)(bits >> (8 * j));
+    }
+    uint32_t w[80];
+    for (int j = 0; j < 16; j++) w[j] = (blk[4*j] << 24) | (blk[4*j+1] << 16) | (blk[4*j+2] << 8) | blk[4*j+3];
+    for (int j = 16; j < 80; j++) w[j] = rol(w[j-3] ^ w[j-8] ^ w[j-14] ^ w[j-16], 1);
+    uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+    for (int j = 0; j < 80; j++) {
+      uint32_t f, k;
+      if (j < 20)      { f = (b & c) | (~b & d);          k = 0x5A827999; }
+      else if (j < 40) { f = b ^ c ^ d;                   k = 0x6ED9EBA1; }
+      else if (j < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+      else             { f = b ^ c ^ d;                   k = 0xCA62C1D6; }
+      uint32_t t = rol(a, 5) + f + e + k + w[j];
+      e = d; d = c; c = rol(b, 30); b = a; a = t;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
+  }
+  for (int j = 0; j < 5; j++) for (int k = 0; k < 4; k++) out[4*j+k] = (uint8_t)(h[j] >> (24 - 8*k));
+}
+inline size_t base64(const uint8_t* in, size_t len, char* out) {
+  static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  size_t o = 0;
+  for (size_t i = 0; i < len; i += 3) {
+    uint32_t v = in[i] << 16 | (i + 1 < len ? in[i+1] << 8 : 0) | (i + 2 < len ? in[i+2] : 0);
+    out[o++] = T[(v >> 18) & 63]; out[o++] = T[(v >> 12) & 63];
+    out[o++] = i + 1 < len ? T[(v >> 6) & 63] : '=';
+    out[o++] = i + 2 < len ? T[v & 63] : '=';
+  }
+  out[o] = 0;
+  return o;
+}
+}  // namespace wsutil
 
 class MiniWs {
 public:
@@ -103,9 +148,8 @@ private:
     while (key[kl] && key[kl] != '\r' && kl < 60) { kb[kl] = key[kl]; kl++; }
     const char* GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     memcpy(kb + kl, GUID, 36); kl += 36;
-    uint8_t sha[20]; mbedtls_sha1((const uint8_t*)kb, kl, sha);
-    uint8_t acc[32]; size_t al = 0;
-    mbedtls_base64_encode(acc, sizeof(acc), &al, sha, 20);
+    uint8_t sha[20]; wsutil::sha1((const uint8_t*)kb, kl, sha);
+    char acc[32]; size_t al = wsutil::base64(sha, 20, acc);
     char resp[160];
     int rl = snprintf(resp, sizeof(resp),
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
