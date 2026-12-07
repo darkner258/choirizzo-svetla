@@ -241,16 +241,41 @@ const state = { look:-1, song:-1, view:"song", bpm:120, bright:255, blackout:fal
 let holdBrightUntil = 0, holdBpmUntil = 0;
 
 // ---------- network ----------
+// Commands and state go over a WebSocket (port 81): one open connection, a tap
+// reaches the box in a few ms. Plain HTTP is the fallback while it reconnects.
+let ws = null, wsOpen = false;
+function wsConnect() {
+  try { ws = new WebSocket(`ws://${location.hostname}:81/`); } catch (e) { setTimeout(wsConnect, 2000); return; }
+  ws.onopen = () => { wsOpen = true; };
+  ws.onmessage = (e) => {
+    if (e.data.startsWith("S:")) { try { applyState(JSON.parse(e.data.slice(2))); render(); } catch (err) {} }
+  };
+  ws.onclose = () => { wsOpen = false; setTimeout(wsConnect, 1000); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+setInterval(() => { if (wsOpen) ws.send("p"); }, 5000);   // keep-alive
+wsConnect();
+
 function cmd(params) {
   const q = new URLSearchParams(params).toString();
+  if (wsOpen) { try { ws.send(q); return Promise.resolve(); } catch (e) {} }
   return fetch("/cmd?" + q, { cache:"no-store" }).catch(() => {});
 }
 
 let failures = 0;
 async function poll() {
-  try {
-    const r = await fetch("/state", { cache:"no-store" });
-    const s = await r.json();
+  if (!wsOpen) {
+    try {
+      const r = await fetch("/state", { cache:"no-store" });
+      applyState(await r.json());
+    } catch (e) {
+      if (++failures > 2) setConn(false);
+    }
+  }
+  render();
+  setTimeout(poll, 300);
+}
+function applyState(s) {
     failures = 0;
     const now = performance.now();
     state.look = s.look;
@@ -262,11 +287,6 @@ async function poll() {
     if (now > holdBrightUntil) state.bright = s.bright;
     state.beatRef = now - s.beatMs;
     setConn(true, s);
-  } catch (e) {
-    if (++failures > 2) setConn(false);
-  }
-  render();
-  setTimeout(poll, 300);
 }
 
 function setConn(ok, s) {

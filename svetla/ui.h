@@ -244,16 +244,41 @@ const state = { look:-1, song:-1, view:"song", bpm:120, bright:255, blackout:fal
 let holdBrightUntil = 0, holdBpmUntil = 0;
 
 // ---------- network ----------
+// Commands and state go over a WebSocket (port 81): one open connection, a tap
+// reaches the box in a few ms. Plain HTTP is the fallback while it reconnects.
+let ws = null, wsOpen = false;
+function wsConnect() {
+  try { ws = new WebSocket(`ws://${location.hostname}:81/`); } catch (e) { setTimeout(wsConnect, 2000); return; }
+  ws.onopen = () => { wsOpen = true; };
+  ws.onmessage = (e) => {
+    if (e.data.startsWith("S:")) { try { applyState(JSON.parse(e.data.slice(2))); render(); } catch (err) {} }
+  };
+  ws.onclose = () => { wsOpen = false; setTimeout(wsConnect, 1000); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+setInterval(() => { if (wsOpen) ws.send("p"); }, 5000);   // keep-alive
+wsConnect();
+
 function cmd(params) {
   const q = new URLSearchParams(params).toString();
+  if (wsOpen) { try { ws.send(q); return Promise.resolve(); } catch (e) {} }
   return fetch("/cmd?" + q, { cache:"no-store" }).catch(() => {});
 }
 
 let failures = 0;
 async function poll() {
-  try {
-    const r = await fetch("/state", { cache:"no-store" });
-    const s = await r.json();
+  if (!wsOpen) {
+    try {
+      const r = await fetch("/state", { cache:"no-store" });
+      applyState(await r.json());
+    } catch (e) {
+      if (++failures > 2) setConn(false);
+    }
+  }
+  render();
+  setTimeout(poll, 300);
+}
+function applyState(s) {
     failures = 0;
     const now = performance.now();
     state.look = s.look;
@@ -265,11 +290,6 @@ async function poll() {
     if (now > holdBrightUntil) state.bright = s.bright;
     state.beatRef = now - s.beatMs;
     setConn(true, s);
-  } catch (e) {
-    if (++failures > 2) setConn(false);
-  }
-  render();
-  setTimeout(poll, 300);
 }
 
 function setConn(ok, s) {
@@ -1061,14 +1081,17 @@ const state = { fx:4, ch:8 };
 const cfg = { space:1.4, dist:1.0 };   // rozestup a vzdálenost od zdi (m)
 
 // ---------- data from the ESP ----------
-async function pollState() {
-  try {
-    const s = await (await fetch("/state", { cache:"no-store" })).json();
+function showState(s) {
     state.fx = s.fx || 4; state.ch = s.ch || 8;
     $("src").textContent = s.src === "artnet" ? "QLC+ (Art-Net)" : "ESP";
     $("src").className = "pill " + (s.src === "artnet" ? "warn" : "ok");
     $("bo").classList.toggle("hidden", !s.blackout);
-  } catch (e) { $("src").textContent = "offline"; $("src").className = "pill bad"; }
+}
+async function pollState() {
+  if (!wsOpen) {
+    try { showState(await (await fetch("/state", { cache:"no-store" })).json()); }
+    catch (e) { $("src").textContent = "offline"; $("src").className = "pill bad"; }
+  }
   setTimeout(pollState, 1000);
 }
 // The ESP is polled ~15–20× a second; between samples the browser blends
@@ -1077,10 +1100,30 @@ async function pollState() {
 const POLL_MS = 40;
 let from = new Float32Array(0), to = new Float32Array(0), out = new Float32Array(0);
 let tRecv = 0, tChange = 0, span = 80, lastHex = "";
+// Preferred: the box pushes the output ~30× a second over a WebSocket.
+let ws = null, wsOpen = false;
+function wsConnect() {
+  try { ws = new WebSocket(`ws://${location.hostname}:81/`); } catch (e) { setTimeout(wsConnect, 2000); return; }
+  ws.onopen = () => { wsOpen = true; ws.send("sub=dmx"); };
+  ws.onmessage = (e) => {
+    if (e.data.startsWith("D:")) gotDmx(e.data.slice(2));
+    else if (e.data.startsWith("S:")) { try { showState(JSON.parse(e.data.slice(2))); } catch (err) {} }
+  };
+  ws.onclose = () => { wsOpen = false; setTimeout(wsConnect, 1000); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+setInterval(() => { if (wsOpen) ws.send("p"); }, 5000);
 async function pollDmx() {
-  if (!document.hidden) {
+  if (!document.hidden && !wsOpen) {
     try {
-      const t = await (await fetch("/dmx", { cache:"no-store" })).text();
+      gotDmx(await (await fetch("/dmx", { cache:"no-store" })).text());
+    } catch (e) {}
+  }
+  setTimeout(pollDmx, document.hidden ? 500 : POLL_MS);
+}
+function gotDmx(t) {
+  {
+    {
       const now = performance.now();
       span = Math.min(250, Math.max(30, span * 0.8 + (now - tRecv) * 0.2));   // measured sample interval
       tRecv = now;
@@ -1093,9 +1136,8 @@ async function pollDmx() {
         tChange = now;                                   // blend starts at the change, not at every reply
         anim = true;
       }
-    } catch (e) {}
+    }
   }
-  setTimeout(pollDmx, document.hidden ? 500 : POLL_MS);
 }
 let anim = false;
 function frame() {
@@ -1191,7 +1233,7 @@ function draw() {
 
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 document.addEventListener("gesturestart", (e) => e.preventDefault());
-resize(); draw(); pollState(); pollDmx(); requestAnimationFrame(frame);
+resize(); draw(); pollState(); pollDmx(); wsConnect(); requestAnimationFrame(frame);
 </script>
 </body>
 </html>

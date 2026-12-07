@@ -7,3 +7,7 @@ struct WiFiClass { void setHostname(const char*); void mode(int); void config(IP
   void begin(const char*, const char*); int status(); void setAutoReconnect(bool); void disconnect(bool);
   void softAP(const char*, const char*); void setSleep(bool); int RSSI(); IPAddress localIP(); IPAddress softAPIP(); };
 extern WiFiClass WiFi;
+
+struct WiFiClient { explicit operator bool() const; bool connected(); int available(); int read(uint8_t*, size_t);
+  void stop(); void setNoDelay(bool); int fd() const; };
+struct WiFiServer { WiFiServer(uint16_t) {} void begin(); void setNoDelay(bool); WiFiClient accept(); };

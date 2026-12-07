@@ -12,6 +12,7 @@ DMX ovladač pro backdrop světla kapely: ESP32-S3 Zero + MAX485 → 4× Light4M
 
 - `svetla/svetla.ino` – firmware (WiFi, web, DMX, Art-Net vstup, OTA)
 - `svetla/engine.h` – výpočet barev, efektů a načítání nastavení
+- `svetla/ws.h` – WebSocket na portu 81: příkazy z boardu a stav/DMX pro náhled bez čekání
 - `svetla/nastaveni.h` – výchozí nálady, efekty, skladby a setlist (načte se tlačítkem Výchozí)
 - `svetla/web/*.html` – stránky; `svetla/ui.h` se z nich generuje (`tools/check.sh`)
 - `svetla/secrets.h` – WiFi kapely, **není v gitu**, vzor `secrets.example.h`

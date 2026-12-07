@@ -22,6 +22,7 @@
 #include <math.h>
 #include "engine.h"
 #include "ui.h"
+#include "ws.h"
 
 // ---------- WiFi kapely ----------
 #include "secrets.h"                         // WIFI_SSID, WIFI_PASS (mimo git, vzor v secrets.example.h)
@@ -84,6 +85,8 @@ uint32_t beatEpochMs = 0;                    // čas doby 0
 
 RGBW     current[NUM_FIXTURES];              // poslední vykreslená barva (bez jasu)
 RGBW     fadeFrom[NUM_FIXTURES];
+bool     frameNow    = false;                // poslat DMX hned (po příkazu z webu), ne až v dalším taktu
+double   fxOrigin    = 0;                    // doba, od které efekt počítá kroky (start efektu)
 uint32_t fadeStartMs = 0;
 uint32_t fadeLenMs   = 0;
 
@@ -125,6 +128,12 @@ void startLook(int id, uint32_t now, int fade = -1) {
   bool f = fade < 0 ? fadesIn(cfg, id) : fade > 0;
   fadeLenMs = f ? FADE_MS : 0;
   look = id;
+  // efekt začíná vždy svým prvním krokem (Zaplňování tmou, střih první barvou…),
+  // počátek se zaokrouhlí na celý krok, takže zůstane v rytmu dob
+  if (isEffectId(cfg, id)) {
+    double step = cfg.fx[id - EFFECT_ID_BASE].step;
+    fxOrigin = step > 0 ? floor(beatsNow(now) / step) * step : 0;
+  }
 }
 
 // =====================================================================
@@ -182,7 +191,7 @@ void renderEngine(uint32_t now) {
   double beats = beatsNow(now);
 
   for (int i = 0; i < NUM_FIXTURES; i++) {
-    current[i] = mixRGBW(fadeFrom[i], targetColor(cfg, look, i, NUM_FIXTURES, beats), t);
+    current[i] = mixRGBW(fadeFrom[i], targetColor(cfg, look, i, NUM_FIXTURES, beats - fxOrigin), t);
 
     int base = START_ADDRESS + i * FIX_CHANNELS;    // index do dmx[]
     if (base + FIX_CHANNELS - 1 > 512) break;
@@ -255,27 +264,30 @@ void sendPage(const char* html) {
   server.send_P(200, "text/html; charset=utf-8", html);
 }
 
-void handleState() {
+int stateJson(char* buf, size_t size) {
   uint32_t now = millis();
   double len = beatLenMs();
   double ph = fmod((double)(int32_t)(now - beatEpochMs), len);
   if (ph < 0) ph += len;
-  char buf[300];
-  snprintf(buf, sizeof(buf),
+  return snprintf(buf, size,
     "{\"look\":%d,\"song\":%d,\"bpm\":%.2f,\"beatMs\":%d,\"bright\":%u,\"blackout\":%d,\"strobe\":%d,"
     "\"src\":\"%s\",\"rssi\":%d,\"fx\":%d,\"ch\":%d,\"addr\":%d,\"cfg\":%lu}",
     look, song, bpm, (int)ph, brightness, blackout ? 1 : 0, strobeOn ? 1 : 0,
     artnetActive() ? "artnet" : "esp", apMode ? 0 : (int)WiFi.RSSI(),
     NUM_FIXTURES, FIX_CHANNELS, START_ADDRESS, (unsigned long)cfgVersion);
+}
+
+void handleState() {
+  char buf[300];
+  stateJson(buf, sizeof(buf));
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", buf);
 }
 
 // Výstup světel jako hex: NUM_FIXTURES x FIX_CHANNELS bajtů (po blackoutu)
-void handleDmx() {
+int dmxHex(char* buf) {
   static const char HEX_CHARS[] = "0123456789abcdef";
   const int n = NUM_FIXTURES * FIX_CHANNELS;
-  char buf[2 * 512 + 1];
   int count = min(n, 512 - (START_ADDRESS - 1));
   for (int i = 0; i < count; i++) {
     uint8_t v = outDmx[START_ADDRESS + i];
@@ -283,6 +295,12 @@ void handleDmx() {
     buf[2 * i + 1] = HEX_CHARS[v & 15];
   }
   buf[2 * count] = 0;
+  return 2 * count;
+}
+
+void handleDmx() {
+  char buf[2 * 512 + 1];
+  dmxHex(buf);
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "text/plain", buf);
 }
@@ -307,16 +325,32 @@ void handleConfigPost() {
   server.send(200, "text/plain", "ok");
 }
 
-void handleCmd() {
+// Hodnota z "c=look&v=101&f=0" (hodnoty jsou jen čísla a krátká slova, bez kódování)
+bool qget(const String& q, const char* key, String& out) {
+  String k = String(key) + "=";
+  int start = 0;
+  while (start < (int)q.length()) {
+    int amp = q.indexOf('&', start);
+    if (amp < 0) amp = q.length();
+    if (q.startsWith(k, start)) { out = q.substring(start + k.length(), amp); return true; }
+    start = amp + 1;
+  }
+  return false;
+}
+
+// Společné pro HTTP (/cmd?…) i WebSocket. false = neznámý příkaz.
+bool applyCmd(const String& q) {
   uint32_t now = millis();
-  String c = server.arg("c");
-  String v = server.arg("v");
+  frameNow = true;
+  String c, v, a;
+  qget(q, "c", c);
+  qget(q, "v", v);
 
   if (c == "look") {
     int id = v.toInt();
-    int fade = server.hasArg("f") ? server.arg("f").toInt() : -1;
-    if (id >= 0 && server.hasArg("b")) {     // část skladby s vlastním tempem:
-      setBpm(server.arg("b").toFloat(), now);  // nové tempo a stisk = začátek doby
+    int fade = qget(q, "f", a) ? a.toInt() : -1;
+    if (id >= 0 && qget(q, "b", a)) {        // část skladby s vlastním tempem:
+      setBpm(a.toFloat(), now);              // nové tempo a stisk = začátek doby
       alignBeat(now);
     }
     if (id == -1 || isLookId(cfg, id) || isEffectId(cfg, id)) startLook(id, now, id == -1 ? -1 : fade);
@@ -343,13 +377,35 @@ void handleCmd() {
   } else if (c == "bpm") {
     setBpm(v.toFloat(), now);
   } else if (c == "tap") {
-    if (server.hasArg("bpm")) setBpm(server.arg("bpm").toFloat(), now);
+    if (qget(q, "bpm", a)) setBpm(a.toFloat(), now);
     alignBeat(now);
   } else {
-    server.send(400, "text/plain", "unknown command");
-    return;
+    return false;
   }
-  server.send(204);
+  return true;
+}
+
+void handleCmd() {
+  String q;
+  for (int i = 0; i < server.args(); i++) q += server.argName(i) + "=" + server.arg(i) + "&";
+  if (applyCmd(q)) server.send(204);
+  else server.send(400, "text/plain", "unknown command");
+}
+
+// ---------- WebSocket (port 81): rychlé příkazy, stav a DMX pro náhled ----------
+MiniWs ws(81);
+const uint8_t WS_SUB_DMX = 1;
+
+void pushState() {
+  char buf[310] = "S:";
+  int n = stateJson(buf + 2, sizeof(buf) - 2);
+  ws.sendAll(buf, 2 + n);
+}
+
+void onWsMessage(int client, const char* msg, size_t len) {
+  if (len == 1 && msg[0] == 'p') return;                       // keep-alive
+  if (!strcmp(msg, "sub=dmx")) { ws.flags(client) |= WS_SUB_DMX; return; }
+  if (applyCmd(String(msg))) pushState();                      // hned potvrdit novým stavem
 }
 
 // =====================================================================
@@ -437,6 +493,7 @@ void setup() {
   server.on("/config",  HTTP_POST, handleConfigPost);
   server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
   server.begin();
+  ws.begin(onWsMessage);
 
   udp.begin(ARTNET_PORT);
   beatEpochMs = millis();
@@ -450,14 +507,16 @@ void setup() {
 void loop() {
   ArduinoOTA.handle();
   server.handleClient();
+  ws.loop();
   handleArtnet();
 
   uint32_t now = millis();
   if (strobeOn && now - strobeSeenMs > 800) strobeOn = false;   // pojistka
 
   static uint32_t lastFrameUs = 0;
-  if (micros() - lastFrameUs >= FRAME_US) {
+  if (micros() - lastFrameUs >= FRAME_US || frameNow) {
     lastFrameUs = micros();
+    frameNow = false;
 
     if (artnetActive()) memcpy(dmx, artDmx, sizeof(dmx));
     else renderEngine(now);
@@ -469,7 +528,18 @@ void loop() {
     sendDmxFrame();
     memcpy(outDmx, dmx, sizeof(dmx));
     updateLed();
+
+    static uint32_t lastDmxPush = 0;                           // náhled: ~30 snímků/s
+    if (now - lastDmxPush >= 33) {
+      lastDmxPush = now;
+      char buf[2 + 2 * 512 + 1] = "D:";
+      int n = dmxHex(buf + 2);
+      ws.sendAll(buf, 2 + n, WS_SUB_DMX);
+    }
   }
+
+  static uint32_t lastStatePush = 0;                           // board: stav ~7× za sekundu
+  if (now - lastStatePush >= 150) { lastStatePush = now; pushState(); }
 
   static uint32_t lastLogMs = 0;
   if (now - lastLogMs >= 5000) {
