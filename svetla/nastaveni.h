@@ -58,6 +58,7 @@ E|Duha|rainbow|16|0|
 E|Stayin na dobu|chase|1|0|00C8FF00,000000FF
 E|Stayin switch|alt|1|0|000000FF,00C8FF00
 E|Stayin smooth|fade|2|1|00C8FF00,000000FF
+E|Nový efekt|chase|1|0|FF000000,001EFF00
 E|Vnitřní/vnější|inout|1|0|FF00C800,001EFF00
 E|Puls|pulse|1|0|FF000000,001EFF00
 E|Ping-pong|pingpong|0.5|0|000000FF,001E7800
@@ -85,7 +86,7 @@ S|Rather Be|118|Navy=Úvod,Červená=Sloka,Barvy na dobu=Refrén,Střídání=Me
 S|Rosalina|0|Navy=Úvod,Zlatá=Sloka,Pomalý fade=Refrén,Fialová=Mezihra,Bílá=Konec
 S|Run to You|0|Navy=Úvod,Zlatá=Sloka,Pomalý fade=Refrén,Fialová=Mezihra,Bílá=Konec
 S|Slim Jim|122|Střídání=Mezihra,Bílá=Konec
-S|Stayin' Alive|100|Stayin smooth=Sloka,Stayin na dobu=Refrén,Stayin still=Konec@střih
+S|Stayin' Alive|100|Stayin smooth=Sloka,Stayin switch=Refrén,Stayin still=Konec@střih
 S|Tepláky|123|Navy=Úvod,Červená=Sloka,Barvy na dobu=Refrén,Střídání=Mezihra,Bílá=Konec
 S|Nothing Holding Me Back|120|Navy=Úvod,Červená=Sloka,Barvy na dobu=Refrén,Střídání=Mezihra,Bílá=Konec
 S|Under Pressure|114|Navy=Úvod,Červená=Sloka,Barvy na dobu=Refrén,Střídání=Mezihra,Bílá=Konec

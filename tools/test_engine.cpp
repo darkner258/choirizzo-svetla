@@ -12,7 +12,7 @@ static bool eq(const RGBW& a, const RGBW& b) { return fabsf(a.r-b.r)<0.6f && fab
 int main() {
   char err[96];
   CHECK(parseConfig(DEFAULT_CONFIG, cfg, err, sizeof err));
-  CHECK(cfg.nLooks == 9 && cfg.nFx == 13 && cfg.nSongs == 30);
+  CHECK(cfg.nLooks == 9 && cfg.nFx == 14 && cfg.nSongs == 30);
   CHECK(!strcmp(cfg.songs[0].name, "Bad") && cfg.songs[0].bpm == 100 && cfg.songs[0].n == 5);
   CHECK(cfg.songs[0].id[0] == 0 && !strcmp(cfg.songs[0].label[0], "Úvod"));
   CHECK(cfg.songs[0].id[2] == 101 && !strcmp(cfg.songs[0].label[2], "Refrén"));
