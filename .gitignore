@@ -1,0 +1,7 @@
+# WiFi heslo kapely – jen lokálně
+svetla/secrets.h
+# build výstupy
+build/
+tools/test_engine
+tools/cfgcheck
+.DS_Store

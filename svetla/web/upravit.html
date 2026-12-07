@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Světla – úpravy</title>
+<style>
+  :root { --bg:#16161a; --panel:#222228; --line:#34343c; --text:#f2f2f5; --muted:#8c8c99;
+    --accent:#3d7bff; --ok:#38c172; --warn:#ffb020; --bad:#ff4d4d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.3 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:rgba(22,22,26,.96); border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:10px; padding:10px 14px; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0 8px 0 0; }
+  header a { color:var(--muted); text-decoration:none; font-size:15px; }
+  #status { color:var(--muted); font-size:14px; margin-left:auto; }
+  #status.dirty { color:var(--warn); } #status.ok { color:var(--ok); } #status.err { color:var(--bad); }
+  button, select, input[type=text] { font:inherit; color:var(--text); background:#2e2e36; border:1px solid var(--line);
+    border-radius:8px; padding:8px 12px; }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); font-weight:600; }
+  button.ghost { background:transparent; }
+  button.icon { padding:8px 10px; min-width:40px; }
+  button:disabled { opacity:.35; }
+  main { max-width:1100px; margin:0 auto; padding:14px; }
+  h2 { font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:22px 4px 10px; }
+  .hint { color:var(--muted); font-size:14px; margin:-4px 4px 10px; }
+  .row { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:8px;
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .row input[type=text] { width:190px; }
+  .field { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:14px; }
+  .sw { width:46px; height:40px; border-radius:8px; border:2px solid #555; padding:0; position:relative; }
+  .sw.add { background:#2e2e36; color:var(--muted); font-size:22px; border-style:dashed; }
+  .colors { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .tools { margin-left:auto; display:flex; gap:6px; }
+  .addRow { width:100%; padding:12px; border-style:dashed; background:transparent; color:var(--muted); }
+  label.chk { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:14px; }
+
+  /* colour dialog */
+  #dlg { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:10; }
+  #dlg.show { display:flex; }
+  #dlg .box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; width:min(360px, 92vw);
+    display:grid; gap:14px; }
+  #dlgPrev { height:70px; border-radius:10px; border:1px solid var(--line); }
+  #dlg input[type=color] { width:100%; height:48px; border:0; background:none; padding:0; }
+  #dlg input[type=range] { width:100%; }
+  .presets { display:grid; grid-template-columns:repeat(8, 1fr); gap:6px; }
+  .presets button { height:32px; padding:0; border-radius:6px; }
+  .dlgBtns { display:flex; gap:8px; justify-content:flex-end; }
+
+  /* songs */
+  input[type=number] { font:inherit; color:var(--text); background:#2e2e36; border:1px solid var(--line);
+    border-radius:8px; padding:8px 10px; width:84px; }
+  .song { flex-direction:column; align-items:stretch; }
+  .song .head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .song .no { color:var(--muted); min-width:28px; text-align:right; }
+  .partList { display:flex; gap:8px; flex-wrap:wrap; }
+  .part { display:flex; align-items:center; gap:4px; background:#2a2a31; border:1px solid var(--line); border-radius:10px; padding:4px; }
+  .part select { max-width:170px; padding:6px 8px; }
+  .part input[type=text] { width:110px !important; padding:6px 8px; }
+  .part input.partBpm { width:64px; padding:6px 6px; }
+  .part .fadeChk { display:flex; align-items:center; gap:4px; font-size:13px; color:var(--muted); padding:0 4px; cursor:pointer; }
+  .part .fadeChk input { width:16px; height:16px; accent-color:var(--accent, #3b82f6); }
+  .part .x { padding:6px 9px; background:transparent; border:0; color:var(--muted); }
+  .part .mv { padding:6px 7px; background:transparent; border:0; color:var(--muted); }
+  .setRow { padding:6px 10px; }
+  .setRow .no { color:var(--muted); min-width:28px; text-align:right; }
+  .setRow .nm { font-weight:600; }
+  .setRow .bp { color:var(--muted); font-size:14px; }
+  .setAdd { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0 4px; }
+  .setAdd select { min-width:260px; }
+  button.inSet { color:var(--ok); border-color:#2d5a3d; }
+  textarea { width:100%; min-height:260px; font:13px/1.45 ui-monospace, Menlo, monospace; color:var(--text);
+    background:#111115; border:1px solid var(--line); border-radius:10px; padding:10px; }
+  details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:15px; }
+  .txtBtns { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Úpravy</h1>
+  <a href="/">← ovládání</a>
+  <span id="status">načítám…</span>
+  <button id="btnReset" class="ghost">Výchozí</button>
+  <button id="btnUndo" class="ghost">Zahodit změny</button>
+  <button id="btnSave" class="primary">Uložit do ESP</button>
+</header>
+
+<main>
+  <h2>Nálady (pevné barvy)</h2>
+  <p class="hint">Při přepnutí se plynule prolnou (0,7 s). Druhá barva platí pro světla 2 a 4 (sudá/lichá).</p>
+  <div id="looks"></div>
+  <button class="addRow" id="addLook">+ Přidat náladu</button>
+
+  <h2>Efekty (v rytmu tempa)</h2>
+  <p class="hint">Krok a přechod jsou v dobách. Střih barev, střídání a běžící světlo naskočí okamžitě, prolínání a duha se prolnou.</p>
+  <div id="effects"></div>
+  <button class="addRow" id="addFx">+ Přidat efekt</button>
+
+  <h2>Setlist</h2>
+  <p class="hint">Pořadí skladeb na koncert. Na ovládání po něm jdou šipky ◀ ▶, ostatní skladby z repertoáru zůstanou v kartách pod setlistem. Prázdný setlist = šipky jdou po celém repertoáru.</p>
+  <div id="setlist"></div>
+  <div class="setAdd">
+    <select id="setPick"></select>
+    <button id="setAddBtn">+ Do setlistu</button>
+    <button id="setClear" class="ghost">Vyprázdnit setlist</button>
+  </div>
+
+  <h2>Repertoár</h2>
+  <p class="hint">Všechny skladby. Výběrem skladby na ovládání se nastaví její tempo a ukážou jen její nálady a efekty, s vlastními popisky (Sloka, Refrén…).</p>
+  <div id="songs"></div>
+  <button class="addRow" id="addSong">+ Přidat skladbu</button>
+
+  <h2>Text nastavení</h2>
+  <details id="txtBox">
+    <summary>Celé nastavení jako text – zkopíruj a pošli, nebo vlož upravený a dej „Použít text“</summary>
+    <textarea id="txt" spellcheck="false"></textarea>
+    <div class="txtBtns">
+      <button id="txtCopy">Kopírovat</button>
+      <button id="txtApply">Použít text</button>
+      <span id="txtMsg" class="hint" style="margin:0"></span>
+    </div>
+  </details>
+</main>
+
+<div id="dlg"><div class="box">
+  <div id="dlgPrev"></div>
+  <div class="field" style="justify-content:space-between"><span>Barva (R, G, B)</span></div>
+  <input type="color" id="dlgRgb">
+  <div class="presets" id="dlgPresets"></div>
+  <div class="field" style="justify-content:space-between"><span>Bílá dioda</span><span id="dlgWv">0</span></div>
+  <input type="range" id="dlgW" min="0" max="255" step="1">
+  <div class="dlgBtns">
+    <button id="dlgDel" class="ghost" style="margin-right:auto">Odebrat</button>
+    <button id="dlgCancel" class="ghost">Zrušit</button>
+    <button id="dlgOk" class="primary">OK</button>
+  </div>
+</div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const EFFECT_ID_BASE = 100, MAX_LOOKS = 16, MAX_EFFECTS = 20, MAX_COLORS = 8, MAX_SONGS = 60, MAX_PARTS = 8;
+const TYPES = [
+  { id:"fade",    name:"Plynulé prolínání", min:2 },
+  { id:"chase",   name:"Střih barev",       min:2 },
+  { id:"alt",     name:"Střídání sudá/lichá", min:2, max:2 },
+  { id:"run",     name:"Běžící světlo",     min:2, max:2 },
+  { id:"rainbow", name:"Duha",              min:0, max:0 },
+  { id:"inout",   name:"Střídání vnitřní/vnější", min:2, max:2 },
+  { id:"pulse",   name:"Puls na dobu",      min:1 },
+  { id:"pingpong",name:"Ping-pong",         min:2, max:2 },
+  { id:"wave",    name:"Vlna",              min:2 },
+  { id:"center",  name:"Ze středu ven",     min:2, max:2 },
+  { id:"fill",    name:"Zaplňování",        min:2, max:2 },
+];
+const HAS_FADE = (t) => t === "fade" || t === "wave";
+const STEPS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+const STEP_LABEL = (v) => v === 0.25 ? "¼" : v === 0.5 ? "½" : String(v);
+
+let data = { looks:[], effects:[], songs:[] };
+let savedText = "";
+
+// ---------- config text <-> data ----------
+// Song parts point at look/effect objects, so renaming, reordering or deleting
+// a look keeps songs right. In the text they are written by name.
+function parse(text, problems = []) {
+  const d = { looks:[], effects:[], songs:[], setlist:[] };
+  const rows = text.split("\n").map((r) => r.trim()).filter((r) => r && !r.startsWith("#"));
+  for (const raw of rows) {
+    const f = raw.split("|");
+    if (f[0] === "L" && f.length === 4) d.looks.push({ name:f[1], a:f[2].toUpperCase(), b:f[3].toUpperCase() });
+    else if (f[0] === "E" && f.length === 6)
+      d.effects.push({ name:f[1], type:f[2], step:parseFloat(f[3]) || 1, fade:parseFloat(f[4]) || 0,
+                       colors:f[5] ? f[5].split(",").map((c) => c.toUpperCase()) : [] });
+    else if (f[0] !== "S" && f[0] !== "P") problems.push(`Nerozumím řádku: ${raw}`);
+  }
+  const find = (nm) => d.looks.find((l) => l.name === nm) || d.effects.find((e) => e.name === nm);
+  for (const raw of rows) {
+    const f = raw.split("|");
+    if (f[0] !== "S") continue;
+    if (f.length !== 4) { problems.push(`Nerozumím řádku: ${raw}`); continue; }
+    const song = { name:f[1], bpm:Math.round(parseFloat(f[2]) || 0), parts:[] };
+    for (const p of f[3].split(",")) {
+      let body = p, flag = "", pbpm = 0;
+      for (;;) {                                 // suffixes @flag / #bpm, any order
+        const k = Math.max(body.lastIndexOf("@"), body.lastIndexOf("#"));
+        if (k < 0) break;
+        const v = body.slice(k + 1).trim();
+        if (body[k] === "@") flag = v;
+        else { pbpm = Math.round(parseFloat(v) || 0); if (pbpm < 30 || pbpm > 300) problems.push(`Skladba „${song.name}“: za # patří tempo 30–300`); }
+        body = body.slice(0, k);
+      }
+      const [nm, label] = body.split("=").map((x) => (x || "").trim());
+      if (!nm) continue;
+      const ref = find(nm);
+      const fade = flag === "prolnout" ? true : flag === "střih" ? false : null;
+      if (flag && fade === null) problems.push(`Skladba „${song.name}“: za @ patří prolnout nebo střih`);
+      if (ref) song.parts.push({ ref, label:label || "", fade, bpm:pbpm });
+      else problems.push(`Skladba „${song.name}“: neznám náladu/efekt „${nm}“`);
+    }
+    d.songs.push(song);
+  }
+  for (const raw of rows) {
+    const f = raw.split("|");
+    if (f[0] !== "P") continue;
+    const song = d.songs.find((x) => x.name === (f[1] || "").trim());
+    if (song) d.setlist.push(song);
+    else problems.push(`Setlist: neznám skladbu „${(f[1] || "").trim()}“`);
+  }
+  return d;
+}
+const clean = (s) => s.replace(/[|\n\r,=@#]/g, " ").replace(/\s+/g, " ").trim().slice(0, 30);
+const cleanLabel = (s) => s.replace(/[|\n\r,=@#]/g, " ").replace(/\s+/g, " ").trim().slice(0, 20);
+// default transition into a look/effect: looks, crossfade and rainbow fade, cut effects jump
+const defaultFade = (ref) => !data.effects.includes(ref) || ref.type === "fade" || ref.type === "rainbow" || ref.type === "wave";
+const partFade = (p) => p.fade === null || p.fade === undefined ? defaultFade(p.ref) : p.fade;
+const lookName = (l) => clean(l.name) || "Nálada";
+const fxName = (e) => clean(e.name) || "Efekt";
+const songName = (s) => clean(s.name) || "Skladba";
+function serialize(d) {
+  const lines = [];
+  d.looks.forEach((l) => lines.push(`L|${lookName(l)}|${l.a}|${l.b}`));
+  d.effects.forEach((e) => lines.push(`E|${fxName(e)}|${e.type}|${e.step}|${HAS_FADE(e.type) ? Math.min(e.fade, e.step) : 0}|${e.type === "rainbow" ? "" : e.colors.join(",")}`));
+  d.songs.forEach((s) => {
+    const parts = s.parts.filter((p) => d.looks.includes(p.ref) || d.effects.includes(p.ref))
+      .map((p) => {
+        const lb = cleanLabel(p.label);
+        const nm = d.looks.includes(p.ref) ? lookName(p.ref) : fxName(p.ref);
+        const fl = p.fade === true ? "@prolnout" : p.fade === false ? "@střih" : "";
+        const pb = p.bpm >= 30 && p.bpm <= 300 ? `#${Math.round(p.bpm)}` : "";
+        return (lb ? `${nm}=${lb}` : nm) + pb + fl;
+      });
+    const bpm = Math.min(300, Math.max(0, Math.round(s.bpm) || 0));
+    lines.push(`S|${songName(s)}|${bpm && bpm < 30 ? 30 : bpm}|${parts.join(",")}`);
+  });
+  d.setlist.filter((s) => d.songs.includes(s)).forEach((s) => lines.push(`P|${songName(s)}`));
+  return lines.join("\n") + "\n";
+}
+function validate(d) {
+  const names = [...d.looks.map(lookName), ...d.effects.map(fxName)];
+  const dup = names.find((n, i) => names.indexOf(n) !== i);
+  if (dup) return `Název „${dup}“ je použitý dvakrát – nálady a efekty musí mít různé názvy (skladby na ně odkazují jménem).`;
+  const sn = d.songs.map(songName);
+  const sdup = sn.find((n, i) => sn.indexOf(n) !== i);
+  if (sdup) return `Skladba „${sdup}“ je v repertoáru dvakrát – názvy skladeb musí být různé (setlist na ně odkazuje jménem).`;
+  for (const e of d.effects) {
+    const t = TYPES.find((x) => x.id === e.type);
+    if (e.colors.length < t.min && e.type !== "rainbow") return `Efekt „${e.name}“ potřebuje aspoň ${t.min} barvy.`;
+  }
+  return null;
+}
+
+// ---------- colours ----------
+const hx = (n) => n.toString(16).padStart(2, "0").toUpperCase();
+const parts = (h) => [0, 2, 4, 6].map((i) => parseInt(h.substr(i, 2), 16) || 0);
+function css(h) { const [r, g, b, w] = parts(h); const c = (x) => Math.min(255, x + w); return `rgb(${c(r)},${c(g)},${c(b)})`; }
+
+let dlgCb = null;
+const PRESETS = ["FF000000","FF5A0000","FFC80000","00FF2800","00C8FF00","001EFF00","8C00FF00","FF00C800",
+                 "000000FF","A03C0046","FF0000FF","00000080","001E7800","FF141400","00FFB400","00000000"];
+PRESETS.forEach((p) => { const b = document.createElement("button"); b.style.background = css(p);
+  b.addEventListener("click", () => setDlg(p)); $("dlgPresets").appendChild(b); });
+function setDlg(h) {
+  const [r, g, b, w] = parts(h);
+  $("dlgRgb").value = "#" + (hx(r) + hx(g) + hx(b)).toLowerCase();
+  $("dlgW").value = w; $("dlgWv").textContent = w;
+  $("dlgPrev").style.background = css(h);
+}
+function dlgValue() { return $("dlgRgb").value.slice(1).toUpperCase() + hx(parseInt($("dlgW").value, 10)); }
+function openColor(hex, canDelete, cb) {
+  setDlg(hex); dlgCb = cb;
+  $("dlgDel").style.visibility = canDelete ? "visible" : "hidden";
+  $("dlg").classList.add("show");
+}
+["input", "change"].forEach((ev) => {
+  $("dlgRgb").addEventListener(ev, () => $("dlgPrev").style.background = css(dlgValue()));
+  $("dlgW").addEventListener(ev, () => { $("dlgWv").textContent = $("dlgW").value; $("dlgPrev").style.background = css(dlgValue()); });
+});
+$("dlgOk").addEventListener("click", () => { $("dlg").classList.remove("show"); dlgCb && dlgCb(dlgValue()); });
+$("dlgCancel").addEventListener("click", () => $("dlg").classList.remove("show"));
+$("dlgDel").addEventListener("click", () => { $("dlg").classList.remove("show"); dlgCb && dlgCb(null); });
+
+// ---------- rendering ----------
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "style") e.style.cssText = v; else e[k] = v;
+  }
+  kids.forEach((k) => e.append(k));
+  return e;
+}
+function swatch(hex, onChange, canDelete) {
+  const b = el("button", { className:"sw", style:`background:${css(hex)}`, title:"Změnit barvu" });
+  b.addEventListener("click", () => openColor(hex, canDelete, onChange));
+  return b;
+}
+function moveTools(list, i) {
+  return el("div", { className:"tools" },
+    el("button", { className:"icon", textContent:"▲", disabled:i === 0, onclick:() => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; changed(); } }),
+    el("button", { className:"icon", textContent:"▼", disabled:i === list.length - 1, onclick:() => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; changed(); } }),
+    el("button", { className:"icon", textContent:"🗑", title:"Smazat", onclick:() => { list.splice(i, 1); changed(); } }));
+}
+function tryBtn(id) {
+  return el("button", { textContent:"▶ Vyzkoušet", onclick:async () => { if (await save()) cmd({ c:"look", v:id }); } });
+}
+
+function render() {
+  const L = $("looks"); L.innerHTML = "";
+  data.looks.forEach((l, i) => {
+    const two = l.a !== l.b;
+    const row = el("div", { className:"row" },
+      el("input", { type:"text", value:l.name, maxLength:30, oninput:(e) => { l.name = e.target.value; changed(false); } }),
+      swatch(l.a, (h) => { if (h) { if (!two) l.b = h; l.a = h; changed(); } }, false),
+      el("label", { className:"chk" },
+        el("input", { type:"checkbox", checked:two, onchange:(e) => { l.b = e.target.checked ? "001EFF00" : l.a; changed(); } }),
+        "sudá/lichá jinak"),
+      ...(two ? [swatch(l.b, (h) => { if (h) { l.b = h; changed(); } }, false)] : []),
+      tryBtn(i),
+      moveTools(data.looks, i));
+    L.appendChild(row);
+  });
+  $("addLook").disabled = data.looks.length >= MAX_LOOKS;
+
+  const E = $("effects"); E.innerHTML = "";
+  data.effects.forEach((f, i) => {
+    const t = TYPES.find((x) => x.id === f.type) || TYPES[0];
+    const typeSel = el("select", { onchange:(e) => {
+      f.type = e.target.value; const nt = TYPES.find((x) => x.id === f.type);
+      if (nt.max !== undefined && f.colors.length > nt.max) f.colors = f.colors.slice(0, nt.max);
+      while (f.colors.length < nt.min) f.colors.push(f.colors.length ? "001EFF00" : "FF000000");
+      if (f.type === "rainbow" && f.step < 4) f.step = 16;
+      if (f.type === "wave" && f.step < 2) f.step = 4;
+      if (HAS_FADE(f.type) && !(f.fade > 0)) f.fade = f.step;
+      if (["run", "pingpong", "center", "fill"].includes(f.type)) f.colors = [f.colors[0] || "FF000000", "00000000"];   // background dark
+      changed(); } });
+    TYPES.forEach((x) => typeSel.appendChild(el("option", { value:x.id, textContent:x.name, selected:x.id === f.type })));
+    const stepSel = el("select", { onchange:(e) => { f.step = parseFloat(e.target.value); if (f.fade > f.step) f.fade = f.step; changed(); } });
+    const steps = STEPS.includes(f.step) ? STEPS : [...STEPS, f.step].sort((a, b) => a - b);
+    steps.forEach((v) => stepSel.appendChild(el("option", { value:v, textContent:STEP_LABEL(v), selected:v === f.step })));
+
+    const items = [
+      el("input", { type:"text", value:f.name, maxLength:30, oninput:(e) => { f.name = e.target.value; changed(false); } }),
+      typeSel,
+      el("span", { className:"field" }, f.type === "rainbow" ? "oběh" : "krok", stepSel, "dob"),
+    ];
+    if (HAS_FADE(f.type)) {
+      const fadeSel = el("select", { onchange:(e) => { f.fade = parseFloat(e.target.value); changed(); } });
+      STEPS.filter((v) => v <= f.step).forEach((v) => fadeSel.appendChild(el("option", { value:v, textContent:STEP_LABEL(v), selected:v === f.fade })));
+      items.push(el("span", { className:"field" }, "přechod", fadeSel, "dob"));
+    }
+    if (f.type !== "rainbow") {
+      const cs = el("div", { className:"colors" });
+      if (f.type === "alt") cs.append(el("span", { className:"field" }, "světla 1+3 / 2+4:"));
+      if (f.type === "run" || f.type === "pingpong") cs.append(el("span", { className:"field" }, "běží / pozadí:"));
+      if (f.type === "inout") cs.append(el("span", { className:"field" }, "světla 2+3 / 1+4:"));
+      if (f.type === "center" || f.type === "fill") cs.append(el("span", { className:"field" }, "barva / pozadí:"));
+      f.colors.forEach((c, k) => cs.appendChild(swatch(c, (h) => {
+        if (h) f.colors[k] = h; else if (f.colors.length > t.min) f.colors.splice(k, 1);
+        changed(); }, f.colors.length > t.min)));
+      if (t.max === undefined && f.colors.length < MAX_COLORS)
+        cs.appendChild(el("button", { className:"sw add", textContent:"+", title:"Přidat barvu",
+          onclick:() => openColor("FFFFFF00", false, (h) => { if (h) { f.colors.push(h); changed(); } }) }));
+      items.push(cs);
+    }
+    items.push(tryBtn(EFFECT_ID_BASE + i), moveTools(data.effects, i));
+    E.appendChild(el("div", { className:"row" }, ...items));
+  });
+  $("addFx").disabled = data.effects.length >= MAX_EFFECTS;
+
+  const S = $("songs"); S.innerHTML = "";
+  data.songs.forEach((song, i) => {
+    // drop parts whose look/effect was deleted
+    song.parts = song.parts.filter((p) => data.looks.includes(p.ref) || data.effects.includes(p.ref));
+    const parts = el("div", { className:"partList" });
+    song.parts.forEach((p, k) => {
+      const sel = el("select", { onchange:(e) => { const [kind, idx] = e.target.value.split(":"); p.ref = (kind === "L" ? data.looks : data.effects)[+idx]; p.fade = null; changed(); } });
+      const gL = el("optgroup", { label:"Nálady" }), gE = el("optgroup", { label:"Efekty" });
+      data.looks.forEach((l, j) => gL.appendChild(el("option", { value:"L:" + j, textContent:lookName(l), selected:p.ref === l })));
+      data.effects.forEach((f, j) => gE.appendChild(el("option", { value:"E:" + j, textContent:fxName(f), selected:p.ref === f })));
+      sel.append(gL, gE);
+      parts.appendChild(el("div", { className:"part" },
+        el("button", { className:"mv", textContent:"‹", title:"Posunout doleva", disabled:k === 0,
+          onclick:() => { [song.parts[k - 1], song.parts[k]] = [song.parts[k], song.parts[k - 1]]; changed(); } }),
+        sel,
+        el("input", { type:"text", value:p.label, maxLength:20, placeholder:"popisek",
+          oninput:(e) => { p.label = e.target.value; changed(false); } }),
+        el("input", { type:"number", className:"partBpm", min:30, max:300, step:1, value:p.bpm || "", placeholder:"BPM",
+          title:"Vlastní tempo této části (prázdné = nechat aktuální)",
+          oninput:(e) => { p.bpm = parseInt(e.target.value, 10) || 0; changed(false); } }),
+        el("label", { className:"fadeChk", title:"Při přepnutí na tuto část prolnout za 0,7 s (jinak okamžitě)" },
+          el("input", { type:"checkbox", checked:partFade(p),
+            onchange:(e) => { p.fade = e.target.checked === defaultFade(p.ref) ? null : e.target.checked; changed(); } }),
+          "fade"),
+        el("button", { className:"x", textContent:"✕", title:"Odebrat", onclick:() => { song.parts.splice(k, 1); changed(); } })));
+    });
+    if (song.parts.length < MAX_PARTS && (data.looks.length || data.effects.length))
+      parts.appendChild(el("button", { textContent:"+ část", onclick:() => {
+        const last = song.parts[song.parts.length - 1];
+        song.parts.push({ ref:last ? last.ref : (data.looks[0] || data.effects[0]), label:"" }); changed(); } }));
+    S.appendChild(el("div", { className:"row song" },
+      el("div", { className:"head" },
+        el("input", { type:"text", value:song.name, maxLength:30, oninput:(e) => { song.name = e.target.value; changed(false); } }),
+        el("span", { className:"field" },
+          el("input", { type:"number", min:0, max:300, step:1, value:song.bpm || "", placeholder:"–",
+            oninput:(e) => { song.bpm = parseInt(e.target.value, 10) || 0; changed(false); } }), "BPM"),
+        el("button", { textContent:"▶ Vybrat", onclick:async () => { if (await save()) cmd({ c:"song", v:i }); } }),
+        data.setlist.includes(song)
+          ? el("button", { className:"inSet", textContent:`✓ v setlistu (${data.setlist.indexOf(song) + 1}.)`, title:"Odebrat ze setlistu",
+              onclick:() => { data.setlist.splice(data.setlist.indexOf(song), 1); changed(); } })
+          : el("button", { textContent:"+ setlist", onclick:() => { data.setlist.push(song); changed(); } }),
+        moveTools(data.songs, i)),
+      parts));
+  });
+  $("addSong").disabled = data.songs.length >= MAX_SONGS;
+
+  data.setlist = data.setlist.filter((s) => data.songs.includes(s));
+  const SL = $("setlist"); SL.innerHTML = "";
+  data.setlist.forEach((song, i) => {
+    SL.appendChild(el("div", { className:"row setRow" },
+      el("span", { className:"no", textContent:(i + 1) + "." }),
+      el("span", { className:"nm", textContent:songName(song) }),
+      el("span", { className:"bp", textContent:song.bpm ? song.bpm + " BPM" : "" }),
+      moveTools(data.setlist, i)));
+  });
+  if (!data.setlist.length) SL.appendChild(el("p", { className:"hint", textContent:"Setlist je prázdný." }));
+  const pick = $("setPick"); pick.innerHTML = "";
+  const free = data.songs.filter((s) => !data.setlist.includes(s));
+  free.forEach((s) => pick.appendChild(el("option", { value:data.songs.indexOf(s), textContent:songName(s) })));
+  pick.disabled = $("setAddBtn").disabled = !free.length;
+  $("setClear").disabled = !data.setlist.length;
+  if (document.activeElement !== $("txt")) $("txt").value = serialize(data);
+}
+
+function setStatus(text, cls) { const s = $("status"); s.textContent = text; s.className = cls || ""; }
+function changed(rerender = true) {
+  const dirty = serialize(data) !== savedText;
+  setStatus(dirty ? "neuložené změny" : "uloženo", dirty ? "dirty" : "ok");
+  if (rerender) render();
+}
+
+$("addLook").addEventListener("click", () => { data.looks.push({ name:"Nová nálada", a:"FFFFFF00", b:"FFFFFF00" }); changed(); });
+$("setAddBtn").addEventListener("click", () => {
+  const s = data.songs[parseInt($("setPick").value, 10)];
+  if (s && !data.setlist.includes(s)) { data.setlist.push(s); changed(); }
+});
+$("setClear").addEventListener("click", () => { if (confirm("Vyprázdnit setlist? Skladby v repertoáru zůstanou.")) { data.setlist = []; changed(); } });
+$("addSong").addEventListener("click", () => {
+  const first = data.looks[0] || data.effects[0];
+  data.songs.push({ name:"Nová skladba", bpm:120, parts:first ? [{ ref:first, label:"" }] : [] }); changed(); });
+$("txtCopy").addEventListener("click", async () => {
+  const t = $("txt"); t.value = serialize(data); t.select();
+  try { await navigator.clipboard.writeText(t.value); $("txtMsg").textContent = "zkopírováno"; }
+  catch (e) { document.execCommand("copy"); $("txtMsg").textContent = "zkopírováno"; }
+});
+$("txtApply").addEventListener("click", () => {
+  const problems = [];
+  const d = parse($("txt").value, problems);
+  if (problems.length) { $("txtMsg").textContent = problems.slice(0, 3).join(" · "); $("txtMsg").style.color = "var(--bad)"; return; }
+  data = d; $("txtMsg").textContent = "použito – zkontroluj a dej Uložit do ESP"; $("txtMsg").style.color = "";
+  $("txt").blur(); changed();
+});
+$("addFx").addEventListener("click", () => { data.effects.push({ name:"Nový efekt", type:"chase", step:1, fade:0, colors:["FF000000", "001EFF00"] }); changed(); });
+
+// ---------- server ----------
+function cmd(params) { return fetch("/cmd?" + new URLSearchParams(params), { cache:"no-store" }).catch(() => {}); }
+async function load() {
+  try {
+    savedText = await (await fetch("/config", { cache:"no-store" })).text();
+    data = parse(savedText); savedText = serialize(data);
+    render(); setStatus("uloženo", "ok");
+  } catch (e) { setStatus("ESP nedostupné", "err"); }
+}
+async function save() {
+  const text = serialize(data);
+  if (text === savedText) return true;
+  const problem = validate(data);
+  if (problem) { setStatus(problem, "err"); return false; }
+  try {
+    const r = await fetch("/config", { method:"POST", body:text, headers:{ "Content-Type":"text/plain" } });
+    if (!r.ok) { setStatus("Chyba: " + await r.text(), "err"); return false; }
+    savedText = text; setStatus("uloženo", "ok"); return true;
+  } catch (e) { setStatus("ESP nedostupné", "err"); return false; }
+}
+$("btnSave").addEventListener("click", save);
+$("btnUndo").addEventListener("click", () => { data = parse(savedText); changed(); });
+$("btnReset").addEventListener("click", async () => {
+  if (!confirm("Vrátit nálady, efekty a skladby na výchozí z kódu? Tvoje úpravy se smažou.")) return;
+  await fetch("/config?reset=1", { method:"POST" }).catch(() => {});
+  load();
+});
+window.addEventListener("beforeunload", (e) => { if (serialize(data) !== savedText) { e.preventDefault(); e.returnValue = ""; } });
+load();
+</script>
+</body>
+</html>
