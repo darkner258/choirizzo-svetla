@@ -80,7 +80,7 @@
     -webkit-line-clamp:2; -webkit-box-orient:vertical; }
   .card .bp { color:var(--muted); font-size:14px; margin-top:auto; }
   .card .dots { position:absolute; left:12px; right:12px; bottom:9px; height:6px; border-radius:3px; }
-  .card.on { border-color:#fff; box-shadow:0 0 0 2px #fff; }
+  .card.on { border-color:#fff; box-shadow:inset 0 0 0 2px #fff; }
   .card.none { color:var(--muted); justify-content:center; text-align:center; }
   .card.rest { opacity:.8; }
   .cardsHead { grid-column:1 / -1; color:var(--muted); font-size:14px; text-transform:uppercase; letter-spacing:.06em;
@@ -106,7 +106,8 @@
   .look { box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); filter:saturate(.85) brightness(.8); }
   .look { text-shadow:0 1px 3px rgba(0,0,0,.75), 0 0 8px rgba(0,0,0,.5); }   /* readable on two-colour looks */
   .look.darkText { text-shadow:0 0 6px rgba(255,255,255,.7); }
-  .look.on { filter:none; box-shadow:0 0 0 4px #fff, 0 0 18px rgba(255,255,255,.35); }
+  /* ring drawn inside the button, so the edge of the panel never cuts it off */
+  .look.on { filter:none; box-shadow:inset 0 0 0 4px #fff, inset 0 0 18px rgba(255,255,255,.35); }
   .fx { background:#3a3a46; }
 
   /* brightness slider */
