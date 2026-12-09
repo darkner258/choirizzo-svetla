@@ -67,7 +67,10 @@
   #picker.show { display:flex; }
   #picker .top { display:flex; align-items:center; gap:12px; padding:0 4px; min-height:40px; }
   #picker h2 { margin:0; font-size:20px; }
-  #picker .top button { margin-left:auto; }
+  #picker .top #pickerClose { margin-left:auto; }
+  .navMode { display:flex; gap:6px; margin-left:18px; }
+  .navMode .tab { height:40px; }
+  .navMode.hidden { display:none; }
   #cards { flex:1; min-height:0; overflow-y:auto; display:grid; gap:var(--gap);
     grid-template-columns:repeat(5, minmax(0,1fr)); align-content:start; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); color:var(--text); font:inherit;
@@ -203,7 +206,11 @@
 </div>
 
 <div id="picker">
-  <div class="top"><h2>Skladby</h2><button class="tab" id="pickerClose">Zavřít</button></div>
+  <div class="top"><h2>Skladby</h2>
+    <div class="navMode" id="navMode">
+      <button class="tab" data-m="set">Setlist</button><button class="tab" data-m="all">Celý repertoár</button>
+    </div>
+    <button class="tab" id="pickerClose">Zavřít</button></div>
   <div id="cards"></div>
 </div>
 
@@ -345,7 +352,17 @@ const grid = $("grid");
 let lookBtns = {};
 let conf = { looks:[], effects:[], songs:[], setlist:[] };
 // play order for ◀ ▶: the setlist, or the whole repertoire when there is none
-const order = () => conf.setlist.length ? conf.setlist : conf.songs.map((_, i) => i);
+// "set" = arrows and cards follow the setlist, "all" = the whole repertoire.
+// Remembered on this iPad; with an empty setlist it is always the whole repertoire.
+let navMode = "set";
+try { navMode = localStorage.getItem("svetla.nav") || "set"; } catch (e) {}
+const useSetlist = () => navMode === "set" && conf.setlist.length > 0;
+const order = () => useSetlist() ? conf.setlist : conf.songs.map((_, i) => i);
+document.querySelectorAll("#navMode .tab").forEach((b) => b.addEventListener("click", () => {
+  navMode = b.dataset.m;
+  try { localStorage.setItem("svetla.nav", navMode); } catch (e) {}
+  buildCards();
+}));
 async function loadConfig() {
   try {
     const text = await (await fetch("/config", { cache:"no-store" })).text();
@@ -424,7 +441,9 @@ function buildCards() {
   const ord = order();
   const rest = conf.songs.map((_, i) => i).filter((i) => !ord.includes(i));
   ord.forEach((i, pos) => addCard(i, pos + 1));
-  if (conf.setlist.length && rest.length) { head("Ostatní z repertoáru"); rest.forEach((i) => addCard(i, 0)); }
+  if (useSetlist() && rest.length) { head("Ostatní z repertoáru"); rest.forEach((i) => addCard(i, 0)); }
+  $("navMode").classList.toggle("hidden", !conf.setlist.length);
+  document.querySelectorAll("#navMode .tab").forEach((b) => b.classList.toggle("on", b.dataset.m === (useSetlist() ? "set" : "all")));
   render();
 }
 function addCard(i, no) {
