@@ -86,7 +86,8 @@ uint32_t beatEpochMs = 0;                    // čas doby 0
 RGBW     current[NUM_FIXTURES];              // poslední vykreslená barva (bez jasu)
 RGBW     fadeFrom[NUM_FIXTURES];
 bool     frameNow    = false;                // poslat DMX hned (po příkazu z webu), ne až v dalším taktu
-double   fxOrigin    = 0;                    // doba, od které efekt počítá kroky (start efektu)
+double   fxOrigin    = 0;
+float    fxSpeed     = 1.0f;                 // rychlost efektů (0,25× … 2×), tempo se nemění                    // doba, od které efekt počítá kroky (start efektu)
 uint32_t fadeStartMs = 0;
 uint32_t fadeLenMs   = 0;
 
@@ -120,6 +121,15 @@ void alignBeat(uint32_t now) {               // TAP = teď je začátek doby
   beatEpochMs = now - (uint32_t)(b * beatLenMs());
 }
 
+// Změna rychlosti bez skoku: efekt zůstane na stejném místě, jen dál běží jinak rychle
+void setSpeed(float s, uint32_t now) {
+  if (!(s >= 0.1f && s <= 8.0f)) return;
+  double b = beatsNow(now);
+  double pos = (b - fxOrigin) * fxSpeed;
+  fxSpeed = s;
+  fxOrigin = b - pos / fxSpeed;
+}
+
 // fade: -1 = podle pravidla (nálady a prolínací efekty prolnout, střihové
 // efekty okamžitě), 0 = okamžitě, 1 = prolnout – nastavuje se u části skladby
 void startLook(int id, uint32_t now, int fade = -1) {
@@ -132,7 +142,7 @@ void startLook(int id, uint32_t now, int fade = -1) {
   // počátek se zaokrouhlí na celý krok, takže zůstane v rytmu dob
   if (isEffectId(cfg, id)) {
     double step = cfg.fx[id - EFFECT_ID_BASE].step;
-    fxOrigin = step > 0 ? floor(beatsNow(now) / step) * step : 0;
+    fxOrigin = step > 0 ? floor(beatsNow(now) * fxSpeed / step) * step / fxSpeed : 0;
   }
 }
 
@@ -191,7 +201,7 @@ void renderEngine(uint32_t now) {
   double beats = beatsNow(now);
 
   for (int i = 0; i < NUM_FIXTURES; i++) {
-    current[i] = mixRGBW(fadeFrom[i], targetColor(cfg, look, i, NUM_FIXTURES, beats - fxOrigin), t);
+    current[i] = mixRGBW(fadeFrom[i], targetColor(cfg, look, i, NUM_FIXTURES, (beats - fxOrigin) * fxSpeed), t);
 
     int base = START_ADDRESS + i * FIX_CHANNELS;    // index do dmx[]
     if (base + FIX_CHANNELS - 1 > 512) break;
@@ -270,9 +280,9 @@ int stateJson(char* buf, size_t size) {
   double ph = fmod((double)(int32_t)(now - beatEpochMs), len);
   if (ph < 0) ph += len;
   return snprintf(buf, size,
-    "{\"look\":%d,\"song\":%d,\"bpm\":%.2f,\"beatMs\":%d,\"bright\":%u,\"blackout\":%d,\"strobe\":%d,"
+    "{\"look\":%d,\"song\":%d,\"speed\":%.2f,\"bpm\":%.2f,\"beatMs\":%d,\"bright\":%u,\"blackout\":%d,\"strobe\":%d,"
     "\"src\":\"%s\",\"rssi\":%d,\"fx\":%d,\"ch\":%d,\"addr\":%d,\"cfg\":%lu}",
-    look, song, bpm, (int)ph, brightness, blackout ? 1 : 0, strobeOn ? 1 : 0,
+    look, song, fxSpeed, bpm, (int)ph, brightness, blackout ? 1 : 0, strobeOn ? 1 : 0,
     artnetActive() ? "artnet" : "esp", apMode ? 0 : (int)WiFi.RSSI(),
     NUM_FIXTURES, FIX_CHANNELS, START_ADDRESS, (unsigned long)cfgVersion);
 }
@@ -368,12 +378,15 @@ bool applyCmd(const String& q) {
     strobeSeenMs = now;
   } else if (c == "song") {                  // vybrat skladbu: nastaví její tempo, světla nemění
     int id = v.toInt();
+    setSpeed(1.0f, now);                     // nová skladba = normální rychlost
     if (id >= 0 && id < cfg.nSongs) {
       song = id;
       if (cfg.songs[id].bpm > 0) setBpm(cfg.songs[id].bpm, now);
     } else {
       song = -1;
     }
+  } else if (c == "speed") {                 // rychlost efektů; efekt pokračuje plynule
+    setSpeed(v.toFloat(), now);
   } else if (c == "bpm") {
     setBpm(v.toFloat(), now);
   } else if (c == "tap") {
