@@ -105,6 +105,7 @@
   .btn:active { transform:scale(.97); }
   .look { box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); filter:saturate(.85) brightness(.8); }
   .look { text-shadow:0 1px 3px rgba(0,0,0,.75), 0 0 8px rgba(0,0,0,.5); }   /* readable on two-colour looks */
+  .look.darkText { text-shadow:0 0 6px rgba(255,255,255,.7); }
   .look.on { filter:none; box-shadow:0 0 0 4px #fff, 0 0 18px rgba(255,255,255,.35); }
   .fx { background:#3a3a46; }
 
@@ -397,7 +398,7 @@ function itemBtn(id, label, fade, bpm) {
     b.style.background = l.a === l.b
       ? `linear-gradient(135deg, ${cssColor(l.a)}, ${cssColor(l.a, 0.7)})`
       : `linear-gradient(135deg, ${cssColor(l.a)} 50%, ${cssColor(l.b)} 50%)`;
-    if (isLight(l.a) && isLight(l.b)) b.style.color = "#111";
+    if (isLight(l.a) && isLight(l.b)) { b.style.color = "#111"; b.classList.add("darkText"); }
     if (label || bpm) { const s = document.createElement("div"); s.className = "sub"; s.textContent = (label ? l.name : "") + (bpm ? (label ? " · " : "") + Math.round(bpm) + " BPM" : ""); b.appendChild(s); }
     return b;
   }
