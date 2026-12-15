@@ -5,3 +5,4 @@ build/
 tools/test_engine
 tools/cfgcheck
 .DS_Store
+__pycache__/

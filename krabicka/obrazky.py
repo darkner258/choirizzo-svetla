@@ -1,0 +1,115 @@
+"""Nakreslí sketch.png (pojmenované rozměry) a render.png (3D pohled) z generate.py."""
+import sys
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+import trimesh
+import generate as g
+
+sys.path.insert(0, "/root/.claude/skills/synced/79c5e80a-331e-44b7-a9d1-71097ae23878_6d210a85-17a6-47d9-9b91-1c5b14c64f93/3d-print-design/scripts")
+from sketch import sheet, panel, shape, dim, name, save, line  # noqa: E402
+
+# ---------- render ----------
+def draw(ax, mesh, color, alpha=1.0, offset=(0, 0, 0)):
+    m = mesh.copy()
+    m.apply_translation(offset)
+    tris = m.vertices[m.faces]
+    n = m.face_normals
+    light = np.clip(n @ np.array([0.4, -0.5, 0.8]) / np.linalg.norm([0.4, -0.5, 0.8]), 0, 1) * 0.55 + 0.45
+    base = np.array(matplotlib.colors.to_rgb(color))
+    cols = np.clip(base[None, :] * light[:, None], 0, 1)
+    pc = Poly3DCollection(tris, facecolors=np.c_[cols, np.full(len(cols), alpha)], edgecolor="none")
+    ax.add_collection3d(pc)
+
+
+def boxmesh(x0, y0, z0, x1, y1, z1):
+    b = trimesh.creation.box(extents=[x1 - x0, y1 - y0, z1 - z0])
+    b.apply_translation([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2])
+    return b
+
+
+van = g.to_mesh(g.vanicka())
+vic = g.to_mesh(g.vicko())
+ex, ey = g.esp_origin()
+rx, ry = g.rs_origin()
+z_esp = g.FLOOR + g.ESP_LIFT
+esp = boxmesh(ex + 0.2, ey + 0.2, z_esp, ex + 0.2 + g.ESP_L, ey + 0.2 + g.ESP_W, z_esp + 1.0)
+usb = boxmesh(g.WALL + g.IN_L - 7.3, g.OUT_W / 2 - 4.5, z_esp + 1.0, g.WALL + g.IN_L + 0.6, g.OUT_W / 2 + 4.5, z_esp + 4.2)
+rs = boxmesh(rx + 0.25, ry + 0.25, g.FLOOR, rx + 0.25 + g.RS_W, ry + 0.25 + g.RS_L, g.FLOOR + 1.6)
+term = boxmesh(rx + 1, ry + 0.5, g.FLOOR + 1.6, rx + g.RS_W - 0.5, ry + 10.5, g.FLOOR + 11)
+xlr = trimesh.creation.cylinder(radius=11, height=22, sections=48)
+xlr.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
+xlr.apply_translation([g.WALL + 11, g.OUT_W / 2, g.XLR_Z])
+flange = boxmesh(-2.5, g.OUT_W / 2 - 13, g.XLR_Z - 15.5, 0, g.OUT_W / 2 + 13, g.XLR_Z + 15.5)
+
+fig = plt.figure(figsize=(14, 7.5))
+for k, (elev, azim, title) in enumerate([(28, -55, "Vanička s deskami (víko nadzvednuté)"), (22, 130, "Druhý pohled: XLR zvenku")]):
+    ax = fig.add_subplot(1, 2, k + 1, projection="3d")
+    draw(ax, van, "#aeb4bd", 0.28)
+    draw(ax, vic, "#7d8590", 0.45, (0, 0, g.BOX_H + 22))
+    for m, c in [(esp, "#1d6b3a"), (usb, "#c0c0c0"), (rs, "#1f4fa8"), (term, "#2f8f2f"), (xlr, "#9a9a9a"), (flange, "#202020")]:
+        draw(ax, m, c)
+    ax.set_xlim(-10, 85); ax.set_ylim(-15, 70); ax.set_zlim(-5, 80)
+    ax.set_box_aspect((95, 85, 85))
+    ax.view_init(elev, azim)
+    ax.axis("off")
+    ax.set_title(title, fontsize=13, fontweight="bold")
+fig.text(0.02, 0.03, "zelená = ESP32-S3-Zero   modrá = MAX485 (GME 775-680)   šedá = Neutrik NC3FD-LX   víko průhledně nad vaničkou", fontsize=11)
+fig.tight_layout()
+fig.savefig("render.png", dpi=110)
+
+# ---------- sketch ----------
+from manifold3d import CrossSection  # noqa: E402
+
+fig, ax = sheet("DMX krabička – názvy a rozměry (mm)", [["top", "front"], ["top", "back"]],
+                subtitle="Hodnoty = parametry v generate.py. Napiš třeba „IN_L 80“ a změním jeden řádek.",
+                width_ratios=[1.6, 1], size=(15, 9))
+A = ax["top"]
+panel(A, "Shora (vanička bez víka)")
+shape(A, g.rrect(g.OUT_L, g.OUT_W, g.R_OUT).to_polygons())
+shape(A, g.rrect(g.IN_L, g.IN_W, 1).translate([g.WALL, g.WALL]).to_polygons(), fill="#ffffff")
+shape(A, CrossSection.square([g.ESP_L + g.ESP_GAP, g.ESP_W + g.ESP_GAP]).translate([ex, ey]).to_polygons(), fill="#cfe8d6")
+shape(A, CrossSection.square([g.RS_W + g.RS_GAP, g.RS_L + g.RS_GAP]).translate([rx, ry]).to_polygons(), fill="#cfdcf5")
+for x, y in g.post_xy():
+    shape(A, CrossSection.circle(g.POST_D / 2, 32).translate([x, y]).to_polygons(), fill="#d8d8d8")
+shape(A, CrossSection.square([22, 22]).translate([g.WALL, g.OUT_W / 2 - 11]).to_polygons(), fill="#eeeeee")
+dim(A, (0, 0), (g.OUT_L, 0), f"OUT_L = {g.OUT_L:g}", off=-7)
+dim(A, (g.WALL, g.WALL), (g.WALL + g.IN_L, g.WALL), f"IN_L = {g.IN_L:g}", off=-3)
+dim(A, (g.OUT_L, 0), (g.OUT_L, g.OUT_W), f"OUT_W = {g.OUT_W:g}", off=-8)
+dim(A, (g.WALL + g.IN_L, g.WALL), (g.WALL + g.IN_L, g.WALL + g.IN_W), f"IN_W = {g.IN_W:g}", off=-3, upright=True)
+dim(A, (g.WALL, g.OUT_W - 6), (rx, g.OUT_W - 6), f"RS_X = {g.RS_X:g}", off=0)
+name(A, (g.WALL + 11, g.OUT_W / 2), "tělo XLR", (12, g.OUT_W + 8))
+name(A, (rx + 6, g.OUT_W / 2 - 10), "kapsa MAX485", (rx - 4, -20))
+name(A, (ex + 12, ey + 9), "kapsa ESP\n(podložka ESP_LIFT)", (ex - 4, g.OUT_W + 12))
+name(A, (g.post_xy()[3][0], g.post_xy()[3][1]), "sloupek M3", (g.OUT_L + 2, g.OUT_W + 10))
+name(A, (0, g.OUT_W / 2), "přední stěna\n= XLR", (-26, g.OUT_W / 2 + 18))
+name(A, (g.OUT_L, g.OUT_W / 2), "zadní stěna\n= USB-C", (g.OUT_L + 6, g.OUT_W / 2 + 18))
+A.set_xlim(-30, g.OUT_L + 25); A.set_ylim(-28, g.OUT_W + 20)
+
+B = ax["front"]
+panel(B, "Přední stěna – XLR")
+shape(B, CrossSection.square([g.OUT_W, g.BOX_H]).to_polygons())
+td = (CrossSection.circle(g.XLR_HOLE / 2, 64) + CrossSection([[(-8.49, 8.49), (8.49, 8.49), (0, 16.97)]])) ^ CrossSection.square([60, g.XLR_HOLE / 2 + g.XLR_ROOF]).translate([-30, -g.XLR_HOLE / 2])
+shape(B, td.translate([g.OUT_W / 2, g.XLR_Z]).to_polygons(), fill="#ffffff")
+for dy in (-g.XLR_SCREW_DX / 2, g.XLR_SCREW_DX / 2):
+    for dz in (-g.XLR_SCREW_DZ / 2, g.XLR_SCREW_DZ / 2):
+        shape(B, CrossSection.circle(g.XLR_SCREW_D / 2, 24).translate([g.OUT_W / 2 + dy, g.XLR_Z + dz]).to_polygons(), fill="#ffffff")
+dim(B, (g.OUT_W / 2 - 12, g.XLR_Z), (g.OUT_W / 2 + 12, g.XLR_Z), f"XLR_HOLE = {g.XLR_HOLE:g}", off=0)
+dim(B, (g.OUT_W / 2 - g.XLR_SCREW_DX / 2, 2), (g.OUT_W / 2 + g.XLR_SCREW_DX / 2, 2), f"XLR_SCREW_DX = {g.XLR_SCREW_DX:g}", off=-6)
+dim(B, (g.OUT_W + 1, g.XLR_Z - g.XLR_SCREW_DZ / 2), (g.OUT_W + 1, g.XLR_Z + g.XLR_SCREW_DZ / 2), f"XLR_SCREW_DZ = {g.XLR_SCREW_DZ:g}", off=-4, upright=True)
+dim(B, (-1, 0), (-1, g.BOX_H), f"BOX_H = {g.BOX_H:g}", off=4, upright=True)
+name(B, (g.OUT_W / 2, g.XLR_Z + 14), "kapka (tisk bez podpor,\nzakryje ji příruba)", (g.OUT_W / 2 - 10, g.BOX_H + 10))
+B.set_xlim(-30, g.OUT_W + 40); B.set_ylim(-14, g.BOX_H + 18)
+
+C = ax["back"]
+panel(C, "Zadní stěna – USB-C")
+shape(C, CrossSection.square([g.OUT_W, g.BOX_H]).to_polygons())
+uz = g.FLOOR + g.ESP_LIFT + g.USB_Z
+shape(C, CrossSection.square([g.USB_W, g.USB_H]).translate([g.OUT_W / 2 - g.USB_W / 2, uz - g.USB_H / 2]).to_polygons(), fill="#ffffff")
+dim(C, (g.OUT_W / 2 - g.USB_W / 2, uz + g.USB_H / 2), (g.OUT_W / 2 + g.USB_W / 2, uz + g.USB_H / 2), f"USB_W = {g.USB_W:g}", off=5)
+dim(C, (g.OUT_W / 2 + g.USB_W / 2 + 1, uz - g.USB_H / 2), (g.OUT_W / 2 + g.USB_W / 2 + 1, uz + g.USB_H / 2), f"USB_H = {g.USB_H:g}", off=-3, upright=True)
+C.set_xlim(-10, g.OUT_W + 30); C.set_ylim(-5, g.BOX_H + 5)
+save(fig, "sketch.png")
+print("ok")
