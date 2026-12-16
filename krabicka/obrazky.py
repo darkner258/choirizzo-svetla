@@ -32,33 +32,30 @@ def boxmesh(x0, y0, z0, x1, y1, z1):
 
 van = g.to_mesh(g.vanicka())
 vic = g.to_mesh(g.vicko())
-ex, ey = g.esp_origin()
-rx, ry = g.rs_origin()
-z_esp = g.FLOOR
-esp = boxmesh(ex + 0.2, ey + 0.2, z_esp, ex + 0.2 + g.ESP_L, ey + 0.2 + g.ESP_W, z_esp + 1.0)
-usb = trimesh.creation.cylinder(radius=g.USB_PANEL_D / 2, height=16, sections=40)
-usb.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
-usb.apply_translation([g.OUT_L - 8, g.OUT_W / 2, g.USB_PANEL_Z])
-rs = boxmesh(rx + 0.25, ry + 0.25, g.FLOOR, rx + 0.25 + g.RS_W, ry + 0.25 + g.RS_L, g.FLOOR + 1.6)
-term = boxmesh(rx + 1, ry + 0.5, g.FLOOR + 1.6, rx + g.RS_W - 0.5, ry + 10.5, g.FLOOR + 11)
-xlr = trimesh.creation.cylinder(radius=11, height=22, sections=48)
-xlr.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
-xlr.apply_translation([g.WALL + 11, g.OUT_W / 2, g.XLR_Z])
-flange = boxmesh(-2.5, g.OUT_W / 2 - 13, g.XLR_Z - 15.5, 0, g.OUT_W / 2 + 13, g.XLR_Z + 15.5)
+comps = []
+for nm, kind, d, col in g.components():
+    if kind == "box":
+        comps.append((boxmesh(*d), col))
+    else:
+        x0, l, y, z, dia = d
+        c = trimesh.creation.cylinder(radius=dia / 2, height=l, sections=40)
+        c.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
+        c.apply_translation([x0 + l / 2, y, z])
+        comps.append((c, col))
 
 fig = plt.figure(figsize=(14, 7.5))
-for k, (elev, azim, title) in enumerate([(28, -55, "Vanička s deskami (víko nadzvednuté)"), (22, 130, "Druhý pohled: XLR zvenku")]):
+for k, (elev, azim, title) in enumerate([(28, -55, "Vanička s perfboardem (víko nadzvednuté)"), (22, 130, "Druhý pohled: XLR zvenku")]):
     ax = fig.add_subplot(1, 2, k + 1, projection="3d")
     draw(ax, van, "#aeb4bd", 0.28)
     draw(ax, vic, "#7d8590", 0.45, (0, 0, g.BOX_H + 22))
-    for m, c in [(esp, "#1d6b3a"), (usb, "#c0c0c0"), (rs, "#1f4fa8"), (term, "#2f8f2f"), (xlr, "#9a9a9a"), (flange, "#202020")]:
+    for m, c in comps:
         draw(ax, m, c)
-    ax.set_xlim(-10, 85); ax.set_ylim(-15, 70); ax.set_zlim(-5, 80)
-    ax.set_box_aspect((95, 85, 85))
+    ax.set_xlim(-10, 95); ax.set_ylim(-20, 75); ax.set_zlim(-5, 85)
+    ax.set_box_aspect((105, 95, 90))
     ax.view_init(elev, azim)
     ax.axis("off")
     ax.set_title(title, fontsize=13, fontweight="bold")
-fig.text(0.02, 0.03, "zelená = ESP32-S3-Zero   modrá = MAX485 (GME 775-680)   šedá = Neutrik NC3FD-LX   víko průhledně nad vaničkou", fontsize=11)
+fig.text(0.02, 0.03, "světle zelená = perfboard na pěnové pásce   tmavě zelená = ESP32-S3-Zero na lištách   modrá = MAX485   šedá = Neutrik XLR   černý válec = USB-C zásuvka", fontsize=11)
 fig.tight_layout()
 fig.savefig("render.png", dpi=110)
 
@@ -72,8 +69,10 @@ A = ax["top"]
 panel(A, "Shora (vanička bez víka)")
 shape(A, g.rrect(g.OUT_L, g.OUT_W, g.R_OUT).to_polygons())
 shape(A, g.rrect(g.IN_L, g.IN_W, 1).translate([g.WALL, g.WALL]).to_polygons(), fill="#ffffff")
-shape(A, CrossSection.square([g.ESP_L + g.ESP_GAP, g.ESP_W + g.ESP_GAP]).translate([ex, ey]).to_polygons(), fill="#cfe8d6")
-shape(A, CrossSection.square([g.RS_W + g.RS_GAP, g.RS_L + g.RS_GAP]).translate([rx, ry]).to_polygons(), fill="#cfdcf5")
+shape(A, CrossSection.square([g.PCB_L, g.PCB_W]).translate([g.PCB_X, g.PCB_Y]).to_polygons(), fill="#cfe8d6")
+cm = {n: d for n, k, d, c in g.components()}
+e_ = cm["ESP32-S3-Zero"]; shape(A, CrossSection.square([e_[3] - e_[0], e_[4] - e_[1]]).translate([e_[0], e_[1]]).to_polygons(), fill="#8fc7a0")
+m_ = cm["MAX485"]; shape(A, CrossSection.square([m_[3] - m_[0], m_[4] - m_[1]]).translate([m_[0], m_[1]]).to_polygons(), fill="#cfdcf5")
 for x, y in g.post_xy():
     shape(A, CrossSection.circle(g.POST_D / 2, 32).translate([x, y]).to_polygons(), fill="#d8d8d8")
 shape(A, CrossSection.square([22, 22]).translate([g.WALL, g.OUT_W / 2 - 11]).to_polygons(), fill="#eeeeee")
@@ -81,14 +80,17 @@ dim(A, (0, 0), (g.OUT_L, 0), f"OUT_L = {g.OUT_L:g}", off=-7)
 dim(A, (g.WALL, g.WALL), (g.WALL + g.IN_L, g.WALL), f"IN_L = {g.IN_L:g}", off=-3)
 dim(A, (g.OUT_L, 0), (g.OUT_L, g.OUT_W), f"OUT_W = {g.OUT_W:g}", off=-8)
 dim(A, (g.WALL + g.IN_L, g.WALL), (g.WALL + g.IN_L, g.WALL + g.IN_W), f"IN_W = {g.IN_W:g}", off=-3, upright=True)
-dim(A, (g.WALL, g.OUT_W - 6), (rx, g.OUT_W - 6), f"RS_X = {g.RS_X:g}", off=0)
+dim(A, (g.WALL, g.PCB_Y + g.PCB_W + 2), (g.PCB_X, g.PCB_Y + g.PCB_W + 2), f"PCB_FRONT = {g.PCB_FRONT:g}", off=0)
+dim(A, (g.PCB_X, g.PCB_Y - 1), (g.PCB_X + g.PCB_L, g.PCB_Y - 1), f"PCB_L = {g.PCB_L:g}", off=0)
+dim(A, (g.PCB_X + 2, g.PCB_Y), (g.PCB_X + 2, g.PCB_Y + g.PCB_W), f"PCB_W = {g.PCB_W:g}", off=0, upright=True)
 name(A, (g.WALL + 11, g.OUT_W / 2), "tělo XLR", (12, g.OUT_W + 8))
-name(A, (rx + 6, g.OUT_W / 2 - 10), "kapsa MAX485", (rx - 4, -20))
-name(A, (ex + 12, ey + 9), "kapsa ESP", (ex - 4, g.OUT_W + 12))
-name(A, (g.post_xy()[3][0], g.post_xy()[3][1]), "sloupek M3", (g.OUT_L + 2, g.OUT_W + 10))
+name(A, ((m_[0] + m_[3]) / 2, (m_[1] + m_[4]) / 2), "MAX485 (svorky u XLR)", (g.PCB_X, -20))
+name(A, ((e_[0] + e_[3]) / 2, (e_[1] + e_[4]) / 2), "ESP na lištách", (g.PCB_X + 30, g.OUT_W + 12))
+name(A, (g.PCB_X + g.PCB_L / 2, g.PCB_Y + 20), "perfboard na pásce,\ndno úplně hladké", (g.PCB_X + 8, g.OUT_W + 12))
+name(A, (g.post_xy()[3][0], g.post_xy()[3][1]), "sloupek (šroub 2,9)", (g.OUT_L + 2, g.OUT_W + 10))
 name(A, (0, g.OUT_W / 2), "přední stěna\n= XLR", (-26, g.OUT_W / 2 + 18))
 name(A, (g.OUT_L, g.OUT_W / 2), "zadní stěna\n= USB-C zásuvka", (g.OUT_L + 6, g.OUT_W / 2 + 18))
-A.set_xlim(-30, g.OUT_L + 25); A.set_ylim(-28, g.OUT_W + 20)
+A.set_xlim(-30, g.OUT_L + 30); A.set_ylim(-28, g.OUT_W + 24)
 
 B = ax["front"]
 panel(B, "Přední stěna – XLR")

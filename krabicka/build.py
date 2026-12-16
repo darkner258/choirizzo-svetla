@@ -14,17 +14,16 @@ write_3mf("DMX_krabicka.3mf",
      [("Lid", meshes["vicko"], 1)]],
     plate_names=["1 Tests - PETG", "2 Box - PETG", "3 Lid - PETG"],
     info={"Title": "DMX controller box", "Designer": "Jakub + Claude",
-          "Description": "ESP32-S3-Zero + MAX485 module + Neutrik NC3FD-LX. Plate 1 = fit tests (XLR wall, panel USB-C socket hole). Box prints upright, no supports. Lid flat. 4x 2.9x9.5 self-tapping into box posts, M3x10 + nuts for XLR, panel USB-C socket TG-USBC-P1 with its nut."})
+          "Description": "Perfboard (ESP32-S3-Zero on headers + MAX485) on foam tape, smooth floor, Neutrik NC3FD-LX front, panel USB-C back. Plate 1 = fit tests (XLR wall, panel USB-C socket hole). Box prints upright, no supports. Lid flat. 4x 2.9x9.5 self-tapping into box posts, M3x10 + nuts for XLR, panel USB-C socket TG-USBC-P1 with its nut."})
 print("3mf ok")
 
 # ---- meshes.js pro 3D náhled ----
 import json, numpy as np
 def jm(t):
     return {"v": np.round(t.vertices, 2).flatten().tolist(), "f": t.faces.flatten().tolist()}
-ex, ey = g.esp_origin(); rx, ry = g.rs_origin()
-params = {k: getattr(g, k) for k in ["IN_L","IN_W","IN_H","WALL","FLOOR","LID","OUT_L","OUT_W","BOX_H","XLR_HOLE","XLR_SCREW_DX","XLR_SCREW_DZ","XLR_Z","ESP_L","ESP_W","ESP_BACK","USB_PANEL_D","USB_PANEL_Z","RS_L","RS_W","RS_X","POST_D"]}
-params.update({"esp_x": ex, "esp_y": ey, "rs_x": rx, "rs_y": ry})
-model = {"params": params, "parts": {"vanicka": jm(meshes["vanicka"]), "vicko": jm(meshes["vicko"])},
+params = {k: getattr(g, k) for k in ["IN_L","IN_W","IN_H","WALL","FLOOR","LID","OUT_L","OUT_W","BOX_H","XLR_HOLE","XLR_SCREW_DX","XLR_SCREW_DZ","XLR_Z","USB_PANEL_D","USB_PANEL_Z","PCB_L","PCB_W","PCB_X","PCB_Y","PCB_FRONT","TAPE","POST_D"]}
+clear = g.check_clearance()
+model = {"params": params, "comps": [{"n": n, "k": k, "d": [round(v, 2) for v in d], "c": c} for n, k, d, c in g.components()], "clear": clear, "parts": {"vanicka": jm(meshes["vanicka"]), "vicko": jm(meshes["vicko"])},
          "stats": {n: {"cm3": round(meshes[n].volume/1000, 1), "g": round(meshes[n].volume/1000*1.27), "size": [round(x,1) for x in (meshes[n].bounds[1]-meshes[n].bounds[0])]} for n in meshes}}
 open("meshes.js", "w").write("window.MODEL=" + json.dumps(model, separators=(",", ":")) + ";")
 print("meshes.js", len(open("meshes.js").read())//1024, "KB")

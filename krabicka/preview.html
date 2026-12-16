@@ -41,8 +41,8 @@ aside li small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
 aside li .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:12px;flex:none}
 </style>
 <header>
-<h1>DMX krabička: 74 × 54 × 38 mm, tiskne bez podpor</h1>
-<p>ESP32-S3-Zero, převodník MAX485 a Neutrik XLR v jedné krabičce z PETG. Otáčej myší nebo prstem, kóty nesou názvy parametrů z <code>generate.py</code>.</p>
+<h1 id="h1">DMX krabička s perfboardem, tiskne bez podpor</h1>
+<p>Perfboard s ESP32-S3-Zero a převodníkem MAX485 nalepený na hladkém dně, Neutrik XLR vpředu, USB-C zásuvka vzadu. Otáčej myší nebo prstem, kóty nesou názvy parametrů z <code>generate.py</code>.</p>
 </header>
 <div class="main">
 <section>
@@ -74,16 +74,16 @@ aside li .n{display:inline-grid;place-items:center;width:22px;height:22px;border
 <li>Vytiskni desku 1 (testy) a zkus XLR a ESP s kabelem.</li>
 <li>Podle testů uprav parametry, pak tiskni vaničku a víko.</li>
 <li>XLR zevnitř prostrč, přišroubuj 2× M3×10 + matice (stačí úhlopříčně).</li>
-<li>MAX485 do kapsy na pásku, svorkovnicí blíž k XLR.</li>
+<li>Osaď perfboard podle perfboard.png a nalep ho pěnovou páskou na dno, svorkovnicí A/B k XLR.</li>
 <li>Připájej A/B na piny 3/2 XLR, GND na pin 1.</li>
 <li>USB-C zásuvku zevnitř do zadní stěny, dotáhni maticí. Červený drát na pin 5V ESP, černý na GND, bílý a modrý zaizoluj.</li>
-<li>ESP do kapsy, přichyť páskou.</li>
-<li>Víko 4× samořezný M3×8 do sloupků.</li>
+<li>ESP zasuň do lišt (jde kdykoli vytáhnout a nahrát přes USB).</li>
+<li>Víko 4× samořezný šroub 2,9×9,5 do sloupků.</li>
 </ol></div>
 <div class="card"><h2>Otevřené otázky</h2><ol>
 <li>Sedí otvor a rozteč šroubů XLR na tvém Neutriku? (test 1)</li>
 <li>Sedí závit USB-C zásuvky do díry <code>USB_PANEL_D</code>? (test 2)</li>
-<li>Krabičku pro perfboard upravíme, až bude deska uříznutá.</li>
+<li>Změř uříznutou desku a pošli <code>PCB_L</code> × <code>PCB_W</code>.</li>
 <li>Chceš otvor pro stavovou LED ve víku?</li>
 </ol></div>
 </div>
@@ -126,34 +126,30 @@ const geo = (p) => { const g = new THREE.BufferGeometry(); g.setAttribute("posit
 const matOf = (c, o = 1) => new THREE.MeshStandardMaterial({ color: c, roughness: .7, metalness: .05, transparent: o < 1, opacity: o, side: THREE.DoubleSide });
 const box = (x0, y0, z0, x1, y1, z1, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), matOf(c)); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return m; };
 
-const PETG = 0x3b4148, ESPC = 0x1f7a44, RSC = 0x2457b5, XLRC = 0xa7adb3;
+const PETG = 0x3b4148;
 const tray = new THREE.Mesh(geo(M.parts.vanicka), matOf(PETG, .55));
 const lid = new THREE.Mesh(geo(M.parts.vicko), matOf(PETG, .8));
 const st = M.stats;
-add("van", "Vanička", "PETG tisk", "#3b4148", `${st.vanicka.size.join(" × ")} mm`, "XLR v přední stěně, USB-C zásuvka v zadní, kapsy pro desky", tray, new THREE.Vector3(P.OUT_L - 4, 2, P.BOX_H - 6));
+add("van", "Vanička", "PETG tisk", "#3b4148", `${st.vanicka.size.join(" × ")} mm`, "XLR vpředu, USB-C zásuvka vzadu, hladké dno pro perfboard", tray, new THREE.Vector3(P.OUT_L - 4, 2, P.BOX_H - 6));
 const lidG = new THREE.Group(); lid.position.z = P.BOX_H; lidG.add(lid);
-add("vic", "Víko", "PETG tisk", "#3b4148", `${st.vicko.size.join(" × ")} mm`, "větrání nad ESP, 4× M3 do sloupků", lidG, new THREE.Vector3(6, P.OUT_W - 6, P.BOX_H + 2));
+add("vic", "Víko", "PETG tisk", "#3b4148", `${st.vicko.size.join(" × ")} mm`, "větrání nad deskou, 4× šroub 2,9 do sloupků", lidG, new THREE.Vector3(6, P.OUT_W - 6, P.BOX_H + 2));
 
-const ze = P.FLOOR;
-const esp = new THREE.Group();
-esp.add(box(P.esp_x + .2, P.esp_y + .2, ze, P.esp_x + .2 + P.ESP_L, P.esp_y + .2 + P.ESP_W, ze + 1, ESPC));
-esp.add(box(P.esp_x + P.ESP_L - 7, P.esp_y + P.ESP_W / 2 - 4.5, ze + 1, P.esp_x + P.ESP_L + .6, P.esp_y + P.ESP_W / 2 + 4.5, ze + 4.2, 0xc8c8c8));
-add("esp", "ESP32-S3-Zero", "koupené", "#1f7a44", `${P.ESP_L} × ${P.ESP_W} mm`, "řízení, WiFi, web UI", esp, new THREE.Vector3(P.esp_x + 8, P.esp_y + 9, ze + 8));
-
-const rs = new THREE.Group();
-rs.add(box(P.rs_x + .25, P.rs_y + .25, P.FLOOR, P.rs_x + .25 + P.RS_W, P.rs_y + .25 + P.RS_L, P.FLOOR + 1.6, RSC));
-rs.add(box(P.rs_x + 1, P.rs_y + .5, P.FLOOR + 1.6, P.rs_x + P.RS_W - .5, P.rs_y + 10.5, P.FLOOR + 11, 0x2f8f2f));
-add("rs", "Modul MAX485", "koupené (GME 775-680)", "#2457b5", `${P.RS_L} × ${P.RS_W} mm`, "převod UART na DMX (RS-485)", rs, new THREE.Vector3(P.rs_x + 6, P.rs_y + 30, P.FLOOR + 8));
-
-const xlr = new THREE.Group();
-const body = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 22, 48), matOf(XLRC)); body.rotation.z = Math.PI / 2; body.position.set(P.WALL + 11, P.OUT_W / 2, P.XLR_Z); xlr.add(body);
-xlr.add(box(-2.5, P.OUT_W / 2 - 13, P.XLR_Z - 15.5, 0, P.OUT_W / 2 + 13, P.XLR_Z + 15.5, 0x1d1f22));
-add("xlr", "Neutrik NC3FD-LX", "koupené (GME)", "#a7adb3", "příruba 26 × 31 mm", "DMX výstup, 10m kabel k 1. světlu", xlr, new THREE.Vector3(-6, P.OUT_W / 2 + 10, P.XLR_Z + 17));
-
-const usb = new THREE.Group();
-const ub = new THREE.Mesh(new THREE.CylinderGeometry(P.USB_PANEL_D / 2, P.USB_PANEL_D / 2, 16, 40), matOf(0x26282b)); ub.rotation.z = Math.PI / 2; ub.position.set(P.OUT_L - 8, P.OUT_W / 2, P.USB_PANEL_Z); usb.add(ub);
-const uf = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 2, 40), matOf(0x26282b)); uf.rotation.z = Math.PI / 2; uf.position.set(P.OUT_L + 1, P.OUT_W / 2, P.USB_PANEL_Z); usb.add(uf);
-add("usb", "USB-C zásuvka TG-USBC-P1", "koupené (GME 832-564)", "#26282b", `závit cca Ø ${P.USB_PANEL_D}`, "napájení 5 V, krytka proti prachu, kabely na 5V/GND ESP", usb, new THREE.Vector3(P.OUT_L + 4, P.OUT_W / 2 + 10, P.USB_PANEL_Z + 10));
+const C3 = Object.fromEntries(M.comps.map((c) => [c.n, c]));
+function mk(c) {
+  if (c.k === "box") { const [a, b, z0, x1, y1, z1] = c.d; return box(a, b, z0, x1, y1, z1, c.c); }
+  const [x0, l, y, z, d] = c.d;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(d / 2, d / 2, l, 40), matOf(c.c)); m.rotation.z = Math.PI / 2; m.position.set(x0 + l / 2, y, z); return m;
+}
+function grp(...names) { const g = new THREE.Group(); names.forEach((n) => g.add(mk(C3[n]))); return g; }
+const top = (n) => { const c = C3[n]; return c.k === "box" ? c.d[5] : c.d[3] + c.d[4] / 2; };
+const mid = (n) => { const c = C3[n]; return c.k === "box" ? [(c.d[0] + c.d[3]) / 2, (c.d[1] + c.d[4]) / 2] : [c.d[0] + c.d[1] / 2, c.d[2]]; };
+const L = (n, dz = 6) => { const [x, y] = mid(n); return new THREE.Vector3(x, y, top(n) + dz); };
+add("pcb", "Perfboard 21 × 15 děr", "na pěnové pásce", "#3f8f4a", `${P.PCB_L} × ${P.PCB_W} mm`, `páska ${P.TAPE} mm srovná spoje, dno je hladké`, grp("Pěnová páska", "Perfboard"), new THREE.Vector3(P.PCB_X + 12, P.PCB_Y + 6, top("Perfboard") + 4));
+add("esp", "ESP32-S3-Zero", "na dutinkových lištách", "#1f7a44", "23.5 × 18 mm", "řízení, WiFi, web UI; jde vytáhnout a flashovat", grp("Lišta ESP", "ESP32-S3-Zero", "ESP součástky"), L("ESP součástky", 5));
+const espG = parts[parts.length - 1].obj; espG.add(mk(M.comps.filter((c) => c.n === "Lišta ESP")[0]));
+add("rs", "Modul MAX485", "koupené (GME 775-680)", "#2457b5", "46 × 12 mm", "převod UART na DMX, svorky A/B u XLR", grp("MAX485", "Svorkovnice A/B"), L("MAX485", 4));
+add("xlr", "Neutrik NC3FD-LX", "koupené (GME)", "#a7adb3", "příruba 26 × 31 mm", "DMX výstup ke světlu 1", grp("XLR tělo", "XLR příruba"), new THREE.Vector3(-6, P.OUT_W / 2 + 10, P.XLR_Z + 17));
+add("usb", "USB-C zásuvka TG-USBC-P1", "koupené (GME 832-564)", "#26282b", `závit cca Ø ${P.USB_PANEL_D}`, "napájení 5 V na pin 5V a GND", grp("USB-C zásuvka", "USB-C příruba"), new THREE.Vector3(P.OUT_L + 4, P.OUT_W / 2 + 10, P.USB_PANEL_Z + 10));
 
 // dimensions
 const dims = new THREE.Group(); W.add(dims);
@@ -169,6 +165,7 @@ dim([0, 0, 0], [P.OUT_L, 0, 0], `OUT_L ${P.OUT_L}`, [0, -10, 0]);
 dim([P.OUT_L, 0, 0], [P.OUT_L, P.OUT_W, 0], `OUT_W ${P.OUT_W}`, [10, 0, 0]);
 dim([0, 0, 0], [0, 0, P.BOX_H], `BOX_H ${P.BOX_H}`, [0, -10, 0]);
 dim([0, P.OUT_W / 2 - P.XLR_HOLE / 2, P.XLR_Z - 15.5], [0, P.OUT_W / 2 + P.XLR_HOLE / 2, P.XLR_Z - 15.5], `XLR_HOLE ${P.XLR_HOLE}`, [-6, 0, -6]);
+dim([P.PCB_X, P.PCB_Y, 0], [P.PCB_X + P.PCB_L, P.PCB_Y, 0], `PCB_L ${P.PCB_L}`, [0, -4, 0]);
 dim([P.OUT_L, P.OUT_W / 2 - P.USB_PANEL_D / 2, P.USB_PANEL_Z + 9], [P.OUT_L, P.OUT_W / 2 + P.USB_PANEL_D / 2, P.USB_PANEL_Z + 9], `USB_PANEL_D ${P.USB_PANEL_D}`, [6, 0, 4]);
 
 // side list
@@ -181,7 +178,7 @@ list.querySelectorAll("li").forEach((li) => {
 });
 
 // cards
-const kv = [["Venkovní", `${P.OUT_L} × ${P.OUT_W} × ${P.BOX_H + P.LID} mm`], ["Vnitřní", `${P.IN_L} × ${P.IN_W} × ${P.IN_H} mm`], ["Stěna / dno / víko", `${P.WALL} / ${P.FLOOR} / ${P.LID} mm`], ["Otvor XLR", `Ø ${P.XLR_HOLE}, šrouby ${P.XLR_SCREW_DX} × ${P.XLR_SCREW_DZ}`], ["Díra USB-C zásuvky", `Ø ${P.USB_PANEL_D} mm`]];
+const kv = [["Venkovní", `${P.OUT_L} × ${P.OUT_W} × ${P.BOX_H + P.LID} mm`], ["Vnitřní", `${P.IN_L} × ${P.IN_W} × ${P.IN_H} mm`], ["Stěna / dno / víko", `${P.WALL} / ${P.FLOOR} / ${P.LID} mm`], ["Otvor XLR", `Ø ${P.XLR_HOLE}, šrouby ${P.XLR_SCREW_DX} × ${P.XLR_SCREW_DZ}`], ["Díra USB-C zásuvky", `Ø ${P.USB_PANEL_D} mm`], ["Perfboard", `${P.PCB_L} × ${P.PCB_W} mm, ${P.PCB_FRONT} mm od XLR`], ["Nejmenší vůle", M.clear.map(([a, b, g]) => `${g} mm`).sort((a, b) => parseFloat(a) - parseFloat(b))[0]]];
 document.getElementById("kv").innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
 const pr = [["1 Testy", `${st.test_xlr.g + st.test_usb.g} g`], ["2 Vanička", `${st.vanicka.g} g`], ["3 Víko", `${st.vicko.g} g`], ["Celkem", `${st.test_xlr.g + st.test_usb.g + st.vanicka.g + st.vicko.g} g`]];
 document.getElementById("print").innerHTML = pr.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
@@ -213,6 +210,7 @@ function size() { const w = stage.clientWidth, h = stage.clientHeight; ren.setSi
 const ro = new ResizeObserver(size); ro.observe(stage);
 setMode("open"); setView("iso"); size();
 (function loop() { ctl.update(); ren.render(scene, cam); lab.render(scene, cam); requestAnimationFrame(loop); })();
+document.getElementById("h1").textContent = `DMX krabička: ${P.OUT_L} × ${P.OUT_W} × ${P.BOX_H + P.LID} mm, tiskne bez podpor`;
 window.__preview = { OUT: [P.OUT_L, P.OUT_W, P.BOX_H + P.LID], grams: pr[3][1] };
 }
 </script>
