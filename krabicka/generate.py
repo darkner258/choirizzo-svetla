@@ -1,7 +1,7 @@
 """Krabička DMX ovladače: ESP32-S3-Zero + modul MAX485 (GME 775-680) + Neutrik NC3FD-LX.
 
 Dva díly, oba už otočené pro tisk (z = 0 je podložka):
-  vanicka.stl  - vana se stěnami, XLR v přední stěně, USB-C v zadní, kapsy pro desky
+  vanicka.stl  - vana se stěnami, XLR v přední stěně, panelová USB-C zásuvka v zadní, kapsy pro desky
   vicko.stl    - ploché víko s větráním, 4 šrouby M3 do sloupků ve vaně
 Spustit:  python3 generate.py   (vytvoří STL, sketch.png, render.png)
 """
@@ -27,12 +27,15 @@ XLR_SCREW_DZ = 24.0  # rozteč šroubů svisle
 XLR_SCREW_D = 3.2  # otvor pro šroub M3
 XLR_Z = FLOOR + IN_H / 2 + 0.0  # střed XLR nad podložkou
 
-# ESP32-S3-Zero (23,5 x 18), USB-C na krátké straně u zadní stěny
+# ESP32-S3-Zero (23,5 x 18) leží na dně, napájí ho panelová zásuvka přes pin 5V
 ESP_L, ESP_W = 23.5, 18.0
 ESP_GAP = 0.4      # vůle kapsy
-ESP_LIFT = 2.0     # podložka pod deskou, aby USB-C vyšlo nad dno
-USB_W, USB_H = 13.0, 8.0   # výřez pro konektor kabelu
-USB_Z = 1.0 + 1.6  # střed USB-C nad spodkem desky (deska 1,0 + polovina konektoru)
+ESP_BACK = 3.0     # mezera mezi kapsou ESP a zadní stěnou (vlastní USB-C ESP zůstane přístupné po sundání víka)
+
+# Panelová USB-C zásuvka TG-USBC-P1 (GME 832-564), závit + matice, krytka
+USB_PANEL_D = 12.2     # průměr díry pro závit (změř posuvkou, otestuj na testu 2)
+USB_PANEL_ROOF = 6.8   # strop kapky nad středem (schová ho příruba zásuvky)
+USB_PANEL_Z = 2.0 + 34.0 / 2 + 3.0   # střed zásuvky nad podložkou, nad ESP
 
 # Modul MAX485 (GME 775-680), 46 x 12
 RS_L, RS_W = 46.0, 12.0
@@ -93,7 +96,7 @@ def post_xy():
 
 
 def esp_origin():
-    x1 = WALL + IN_L                     # deska až u zadní stěny
+    x1 = WALL + IN_L - ESP_BACK
     x0 = x1 - ESP_L - ESP_GAP
     y0 = WALL + IN_W / 2 - (ESP_W + ESP_GAP) / 2
     return x0, y0
@@ -115,12 +118,11 @@ def vanicka():
         body = body + cyl_z(x, y, FLOOR - 0.01, IN_H + 0.01, POST_D)
         body = body - cyl_z(x, y, BOX_H - POST_HOLE_DEPTH, POST_HOLE_DEPTH + 1, POST_HOLE)
 
-    # kapsa ESP: podložka + okraje (USB strana otevřená ke stěně)
+    # kapsa ESP: okraje, strana k zadní stěně otevřená (kabel do USB-C ESP při nouzovém flashování)
     ex, ey = esp_origin()
     pl, pw = ESP_L + ESP_GAP, ESP_W + ESP_GAP
-    body = body + box(ex, ey, FLOOR - 0.01, ex + pl, ey + pw, FLOOR + ESP_LIFT)
-    rib = box(ex - RIB_T, ey - RIB_T, FLOOR - 0.01, ex + pl, ey + pw + RIB_T, FLOOR + ESP_LIFT + RIB_H)
-    body = body + (rib - box(ex, ey, FLOOR, ex + pl + 1, ey + pw, FLOOR + ESP_LIFT + RIB_H + 1))
+    rib = box(ex - RIB_T, ey - RIB_T, FLOOR - 0.01, ex + pl, ey + pw + RIB_T, FLOOR + RIB_H)
+    body = body + (rib - box(ex, ey, FLOOR, ex + pl + 1, ey + pw, FLOOR + RIB_H + 1))
 
     # kapsa MAX485 (podélně přes šířku krabičky)
     rx, ry = rs_origin()
@@ -135,9 +137,8 @@ def vanicka():
         for dz in (-XLR_SCREW_DZ / 2, XLR_SCREW_DZ / 2):
             body = body - cyl_x(-1, WALL + 2, yc + dy, XLR_Z + dz, XLR_SCREW_D)
 
-    # USB-C v zadní stěně
-    uz = FLOOR + ESP_LIFT + USB_Z
-    body = body - box(OUT_L - WALL - 1, yc - USB_W / 2, uz - USB_H / 2, OUT_L + 1, yc + USB_W / 2, uz + USB_H / 2)
+    # panelová USB-C zásuvka v zadní stěně (kapka, tiskne bez podpor)
+    body = body - teardrop_x(OUT_L - WALL - 1, WALL + 2, yc, USB_PANEL_Z, USB_PANEL_D, USB_PANEL_ROOF)
     return body
 
 
@@ -177,7 +178,6 @@ def test_xlr():
 
 
 def test_usb():
-    """Kapsa ESP + kus zadní stěny s výřezem USB-C."""
-    ex, ey = esp_origin()
-    pw = ESP_W + ESP_GAP
-    return vanicka() ^ box(ex - RIB_T - 2, ey - RIB_T - 2, -1, OUT_L + 1, ey + pw + RIB_T + 2, 16)
+    """Kus zadní stěny s dírou pro panelovou USB-C zásuvku + pás dna, aby stál."""
+    yc = OUT_W / 2
+    return vanicka() ^ box(OUT_L - WALL - 6, yc - 12, -1, OUT_L + 1, yc + 12, USB_PANEL_Z + 12)

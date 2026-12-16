@@ -34,9 +34,11 @@ van = g.to_mesh(g.vanicka())
 vic = g.to_mesh(g.vicko())
 ex, ey = g.esp_origin()
 rx, ry = g.rs_origin()
-z_esp = g.FLOOR + g.ESP_LIFT
+z_esp = g.FLOOR
 esp = boxmesh(ex + 0.2, ey + 0.2, z_esp, ex + 0.2 + g.ESP_L, ey + 0.2 + g.ESP_W, z_esp + 1.0)
-usb = boxmesh(g.WALL + g.IN_L - 7.3, g.OUT_W / 2 - 4.5, z_esp + 1.0, g.WALL + g.IN_L + 0.6, g.OUT_W / 2 + 4.5, z_esp + 4.2)
+usb = trimesh.creation.cylinder(radius=g.USB_PANEL_D / 2, height=16, sections=40)
+usb.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [0, 1, 0]))
+usb.apply_translation([g.OUT_L - 8, g.OUT_W / 2, g.USB_PANEL_Z])
 rs = boxmesh(rx + 0.25, ry + 0.25, g.FLOOR, rx + 0.25 + g.RS_W, ry + 0.25 + g.RS_L, g.FLOOR + 1.6)
 term = boxmesh(rx + 1, ry + 0.5, g.FLOOR + 1.6, rx + g.RS_W - 0.5, ry + 10.5, g.FLOOR + 11)
 xlr = trimesh.creation.cylinder(radius=11, height=22, sections=48)
@@ -82,10 +84,10 @@ dim(A, (g.WALL + g.IN_L, g.WALL), (g.WALL + g.IN_L, g.WALL + g.IN_W), f"IN_W = {
 dim(A, (g.WALL, g.OUT_W - 6), (rx, g.OUT_W - 6), f"RS_X = {g.RS_X:g}", off=0)
 name(A, (g.WALL + 11, g.OUT_W / 2), "tělo XLR", (12, g.OUT_W + 8))
 name(A, (rx + 6, g.OUT_W / 2 - 10), "kapsa MAX485", (rx - 4, -20))
-name(A, (ex + 12, ey + 9), "kapsa ESP\n(podložka ESP_LIFT)", (ex - 4, g.OUT_W + 12))
+name(A, (ex + 12, ey + 9), "kapsa ESP", (ex - 4, g.OUT_W + 12))
 name(A, (g.post_xy()[3][0], g.post_xy()[3][1]), "sloupek M3", (g.OUT_L + 2, g.OUT_W + 10))
 name(A, (0, g.OUT_W / 2), "přední stěna\n= XLR", (-26, g.OUT_W / 2 + 18))
-name(A, (g.OUT_L, g.OUT_W / 2), "zadní stěna\n= USB-C", (g.OUT_L + 6, g.OUT_W / 2 + 18))
+name(A, (g.OUT_L, g.OUT_W / 2), "zadní stěna\n= USB-C zásuvka", (g.OUT_L + 6, g.OUT_W / 2 + 18))
 A.set_xlim(-30, g.OUT_L + 25); A.set_ylim(-28, g.OUT_W + 20)
 
 B = ax["front"]
@@ -104,12 +106,13 @@ name(B, (g.OUT_W / 2, g.XLR_Z + 14), "kapka (tisk bez podpor,\nzakryje ji přír
 B.set_xlim(-30, g.OUT_W + 40); B.set_ylim(-14, g.BOX_H + 18)
 
 C = ax["back"]
-panel(C, "Zadní stěna – USB-C")
+panel(C, "Zadní stěna – panelová USB-C zásuvka")
 shape(C, CrossSection.square([g.OUT_W, g.BOX_H]).to_polygons())
-uz = g.FLOOR + g.ESP_LIFT + g.USB_Z
-shape(C, CrossSection.square([g.USB_W, g.USB_H]).translate([g.OUT_W / 2 - g.USB_W / 2, uz - g.USB_H / 2]).to_polygons(), fill="#ffffff")
-dim(C, (g.OUT_W / 2 - g.USB_W / 2, uz + g.USB_H / 2), (g.OUT_W / 2 + g.USB_W / 2, uz + g.USB_H / 2), f"USB_W = {g.USB_W:g}", off=5)
-dim(C, (g.OUT_W / 2 + g.USB_W / 2 + 1, uz - g.USB_H / 2), (g.OUT_W / 2 + g.USB_W / 2 + 1, uz + g.USB_H / 2), f"USB_H = {g.USB_H:g}", off=-3, upright=True)
-C.set_xlim(-10, g.OUT_W + 30); C.set_ylim(-5, g.BOX_H + 5)
+r = g.USB_PANEL_D / 2
+tdu = (CrossSection.circle(r, 64) + CrossSection([[(-r / 2**0.5, r / 2**0.5), (r / 2**0.5, r / 2**0.5), (0, r * 2**0.5)]])) ^ CrossSection.square([40, r + g.USB_PANEL_ROOF]).translate([-20, -r])
+shape(C, tdu.translate([g.OUT_W / 2, g.USB_PANEL_Z]).to_polygons(), fill="#ffffff")
+dim(C, (g.OUT_W / 2 - r, g.USB_PANEL_Z), (g.OUT_W / 2 + r, g.USB_PANEL_Z), f"USB_PANEL_D = {g.USB_PANEL_D:g}", off=-9)
+dim(C, (g.OUT_W + 1, 0), (g.OUT_W + 1, g.USB_PANEL_Z), f"USB_PANEL_Z = {g.USB_PANEL_Z:g}", off=-3, upright=True)
+C.set_xlim(-10, g.OUT_W + 40); C.set_ylim(-5, g.BOX_H + 5)
 save(fig, "sketch.png")
 print("ok")
