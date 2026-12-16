@@ -191,16 +191,23 @@ def vicko():
     return plate
 
 
+def _flat(m):
+    """Plát stěny položí vnější plochou na podložku (tiskne se za pár minut, díry naplocho)."""
+    m = m.rotate([0, 90, 0])
+    b = m.bounding_box()
+    return m.translate([-b[0], -b[1], -b[2]])
+
+
 def test_xlr():
-    """Kus přední stěny s otvorem XLR + pás dna, aby stál."""
+    """Plát přední stěny s otvorem a šrouby XLR, naplocho."""
     yc = OUT_W / 2
-    return vanicka() ^ box(-1, yc - 16, -1, WALL + 6, yc + 16, BOX_H + 1)
+    return _flat(vanicka() ^ box(0, yc - 16, 0, WALL, yc + 16, BOX_H))
 
 
 def test_usb():
-    """Kus zadní stěny s dírou pro panelovou USB-C zásuvku + pás dna."""
+    """Plát zadní stěny s dírou pro USB-C zásuvku, naplocho."""
     yc = OUT_W / 2
-    return vanicka() ^ box(OUT_L - WALL - 6, yc - 12, -1, OUT_L + 1, yc + 12, USB_PANEL_Z + 12)
+    return _flat(vanicka() ^ box(OUT_L - WALL, yc - 12, USB_PANEL_Z - 12, OUT_L, yc + 12, BOX_H))
 
 
 def to_mesh(m):

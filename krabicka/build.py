@@ -14,7 +14,7 @@ write_3mf("DMX_krabicka.3mf",
      [("Lid", meshes["vicko"], 1)]],
     plate_names=["1 Tests - PETG", "2 Box - PETG", "3 Lid - PETG"],
     info={"Title": "DMX controller box", "Designer": "Jakub + Claude",
-          "Description": "Perfboard (ESP32-S3-Zero on headers + MAX485) on foam tape, smooth floor, Neutrik NC3FD-LX front, panel USB-C back. Plate 1 = fit tests (XLR wall, panel USB-C socket hole). Box prints upright, no supports. Lid flat. 4x 2.9x9.5 self-tapping into box posts, M3x10 + nuts for XLR, panel USB-C socket TG-USBC-P1 with its nut."})
+          "Description": "Perfboard (ESP32-S3-Zero on headers + MAX485) on foam tape, smooth floor, Neutrik NC3FD-LX front, panel USB-C back. Plate 1 = fit tests printed flat: wall pieces with XLR hole + screws and panel USB-C hole. Box prints upright, no supports. Lid flat. 4x 2.9x9.5 self-tapping into box posts, M3x10 + nuts for XLR, panel USB-C socket TG-USBC-P1 with its nut."})
 print("3mf ok")
 
 # ---- meshes.js pro 3D náhled ----
