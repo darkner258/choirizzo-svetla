@@ -42,7 +42,7 @@ XLR_Z = FLOOR + IN_H / 2
 XLR_BODY_L, XLR_BODY_D = 22.0, 22.0   # tělo za panelem (kontrola kolizí)
 
 # Panelová USB-C zásuvka TG-USBC-P1
-USB_PANEL_D = 12.2     # díra pro závit (ověř testem 2)
+USB_PANEL_D = 11.9     # díra pro závit (12,2 z testu o 0,3 menší)
 USB_PANEL_ROOF = 6.8
 USB_PANEL_Z = 26.0     # střed nad podložkou, nad ESP na lištách
 USB_BODY_L = 16.0      # délka těla zásuvky uvnitř
