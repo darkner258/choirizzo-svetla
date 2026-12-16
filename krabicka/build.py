@@ -16,3 +16,15 @@ write_3mf("DMX_krabicka.3mf",
     info={"Title": "DMX controller box", "Designer": "Jakub + Claude",
           "Description": "ESP32-S3-Zero + MAX485 module + Neutrik NC3FD-LX. Plate 1 = fit tests (XLR wall, USB-C + ESP pocket). Box prints upright, no supports. Lid flat. 4x M3x8 self-tapping into box posts, 2x M3x10 + nuts for XLR."})
 print("3mf ok")
+
+# ---- meshes.js pro 3D náhled ----
+import json, numpy as np
+def jm(t):
+    return {"v": np.round(t.vertices, 2).flatten().tolist(), "f": t.faces.flatten().tolist()}
+ex, ey = g.esp_origin(); rx, ry = g.rs_origin()
+params = {k: getattr(g, k) for k in ["IN_L","IN_W","IN_H","WALL","FLOOR","LID","OUT_L","OUT_W","BOX_H","XLR_HOLE","XLR_SCREW_DX","XLR_SCREW_DZ","XLR_Z","ESP_L","ESP_W","ESP_LIFT","USB_W","USB_H","USB_Z","RS_L","RS_W","RS_X","POST_D"]}
+params.update({"esp_x": ex, "esp_y": ey, "rs_x": rx, "rs_y": ry})
+model = {"params": params, "parts": {"vanicka": jm(meshes["vanicka"]), "vicko": jm(meshes["vicko"])},
+         "stats": {n: {"cm3": round(meshes[n].volume/1000, 1), "g": round(meshes[n].volume/1000*1.27), "size": [round(x,1) for x in (meshes[n].bounds[1]-meshes[n].bounds[0])]} for n in meshes}}
+open("meshes.js", "w").write("window.MODEL=" + json.dumps(model, separators=(",", ":")) + ";")
+print("meshes.js", len(open("meshes.js").read())//1024, "KB")

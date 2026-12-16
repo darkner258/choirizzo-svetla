@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMX krabička – 3D náhled</title>
+<meta name="claude:search" content="Interaktivní 3D náhled 3D tištěné krabičky pro DMX ovladač s deskou ESP32, převodníkem RS-485 a panelovým XLR konektorem. Model jde otáčet, rozložit, zobrazit kóty a přepínat pohledy. Pod modelem je seznam dílů, rozměry, tištěné díly a postup sestavení.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#eef1f3,#1f2327);--ink:light-dark(#111417,#e9edf0);--mut:light-dark(#4d565e,#9aa4ad);--red:#e8251a;--line:light-dark(#b9c1c8,#2f353b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight","Inter",system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;600&display=swap">
+</head>
+<body>
+<style>
+header{max-width:1240px;margin:auto;padding:20px 16px 8px}
+header h1{font-size:clamp(28px,4vw,44px)}
+header p{margin:6px 0 0;color:var(--mut);max-width:70ch}
+.main{max-width:1240px;margin:auto;padding:0 16px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;height:min(68vh,620px);min-height:380px;background:var(--panel);border-radius:12px;overflow:hidden}
+#stage canvas{display:block}
+#bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#bar .sep{width:1px;background:var(--line);margin:0 4px}
+.lbl{font:600 12px/1 Inter,sans-serif;pointer-events:none}
+.lbl span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg)}
+.dim span{display:inline-block;padding:2px 6px;border-radius:4px;background:var(--red);color:#fff;font:600 12px ui-monospace,monospace;white-space:nowrap}
+aside ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+aside li{background:var(--panel);border-radius:10px;padding:10px 12px;border:2px solid transparent;cursor:default}
+aside li:hover,aside li.hi{border-color:var(--red)}
+aside li b{display:flex;gap:8px;align-items:center}
+aside li i{width:14px;height:14px;border-radius:3px;flex:none}
+aside li small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+aside li .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:12px;flex:none}
+</style>
+<header>
+<h1>DMX krabička: 74 × 54 × 38 mm, tiskne bez podpor</h1>
+<p>ESP32-S3-Zero, převodník MAX485 a Neutrik XLR v jedné krabičce z PETG. Otáčej myší nebo prstem, kóty nesou názvy parametrů z <code>generate.py</code>.</p>
+</header>
+<div class="main">
+<section>
+<div id="stage"></div>
+<div id="bar">
+<button data-m="closed">Zavřená</button><button data-m="open" class="on">Rozložená</button><button data-m="nolid">Bez víka</button>
+<span class="sep"></span>
+<button data-v="iso" class="on">3D</button><button data-v="front">Zepředu (XLR)</button><button data-v="back">Zezadu (USB)</button><button data-v="top">Shora</button>
+<span class="sep"></span>
+<button id="dims" class="on">Kóty</button>
+</div>
+</section>
+<aside><ol id="list"></ol></aside>
+</div>
+
+<style>
+.cards{max-width:1240px;margin:16px auto 40px;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--panel);border-radius:12px;padding:16px 18px}
+.card h2{font-size:20px;margin-bottom:10px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.card ol{margin:0;padding-left:20px}.card li{margin:4px 0}
+.big{font:600 32px/1 "Inter Tight",sans-serif}
+</style>
+<div class="cards">
+<div class="card"><h2>Hlavní rozměry</h2><dl class="kv" id="kv"></dl></div>
+<div class="card"><h2>Tištěné díly (PETG)</h2><dl class="kv" id="print"></dl><p style="color:var(--mut);font-size:13px;margin:10px 0 0">Hmotnost je odhad z objemu (1,27 g/cm³). Čas ukáže Bambu Studio po přepnutí na A1 mini.</p></div>
+<div class="card"><h2>Postup sestavení</h2><ol>
+<li>Vytiskni desku 1 (testy) a zkus XLR a ESP s kabelem.</li>
+<li>Podle testů uprav parametry, pak tiskni vaničku a víko.</li>
+<li>XLR zevnitř prostrč, přišroubuj 2× M3×10 + matice (stačí úhlopříčně).</li>
+<li>MAX485 do kapsy na pásku, svorkovnicí blíž k XLR.</li>
+<li>Připájej A/B na piny 3/2 XLR, GND na pin 1.</li>
+<li>ESP do kapsy USB-C k zadní stěně, přichyť páskou.</li>
+<li>Víko 4× samořezný M3×8 do sloupků.</li>
+</ol></div>
+<div class="card"><h2>Otevřené otázky</h2><ol>
+<li>Sedí otvor a rozteč šroubů XLR na tvém Neutriku? (test 1)</li>
+<li>Projde výřezem USB-C koncovka tvého kabelu? (test 2)</li>
+<li>Má tvé ESP připájené lišty pinů? Pak zvedni <code>ESP_LIFT</code>.</li>
+<li>Chceš otvor pro stavovou LED ve víku?</li>
+</ol></div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="meshes.js"></script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+{
+const M = window.MODEL, P = M.params;
+const stage = document.getElementById("stage");
+const dark = () => matchMedia("(prefers-color-scheme: dark)").matches && document.documentElement.dataset.theme !== "light" || document.documentElement.dataset.theme === "dark";
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(35, 1, 1, 2000);
+const ren = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.appendChild(ren.domElement);
+const lab = new CSS2DRenderer();
+lab.domElement.style.cssText = "position:absolute;inset:0;pointer-events:none";
+stage.appendChild(lab.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(80, -120, 160); scene.add(sun);
+
+// model coordinates: z up, mm. world group rotates to y-up
+const W = new THREE.Group(); W.rotation.x = -Math.PI / 2; scene.add(W);
+const C = new THREE.Vector3(P.OUT_L / 2, P.OUT_W / 2, P.BOX_H / 2);
+W.position.set(-C.x, -C.z, C.y);
+
+const parts = [];
+function add(id, name, mat, color, size, purpose, obj, labelAt) {
+  W.add(obj);
+  const el = document.createElement("div"); el.className = "lbl";
+  const sp = document.createElement("span"); sp.textContent = parts.length + 1; el.appendChild(sp);
+  const lo = new CSS2DObject(el); lo.position.copy(labelAt); W.add(lo);
+  parts.push({ id, name, mat, color, size, purpose, obj, lo });
+}
+const geo = (p) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p.v, 3)); g.setIndex(p.f); g.computeVertexNormals(); return g; };
+const matOf = (c, o = 1) => new THREE.MeshStandardMaterial({ color: c, roughness: .7, metalness: .05, transparent: o < 1, opacity: o, side: THREE.DoubleSide });
+const box = (x0, y0, z0, x1, y1, z1, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), matOf(c)); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return m; };
+
+const PETG = 0x3b4148, ESPC = 0x1f7a44, RSC = 0x2457b5, XLRC = 0xa7adb3;
+const tray = new THREE.Mesh(geo(M.parts.vanicka), matOf(PETG, .55));
+const lid = new THREE.Mesh(geo(M.parts.vicko), matOf(PETG, .8));
+const st = M.stats;
+add("van", "Vanička", "PETG tisk", "#3b4148", `${st.vanicka.size.join(" × ")} mm`, "XLR v přední stěně, USB-C v zadní, kapsy pro desky", tray, new THREE.Vector3(P.OUT_L - 4, 2, P.BOX_H - 6));
+const lidG = new THREE.Group(); lid.position.z = P.BOX_H; lidG.add(lid);
+add("vic", "Víko", "PETG tisk", "#3b4148", `${st.vicko.size.join(" × ")} mm`, "větrání nad ESP, 4× M3 do sloupků", lidG, new THREE.Vector3(6, P.OUT_W - 6, P.BOX_H + 2));
+
+const ze = P.FLOOR + P.ESP_LIFT;
+const esp = new THREE.Group();
+esp.add(box(P.esp_x + .2, P.esp_y + .2, ze, P.esp_x + .2 + P.ESP_L, P.esp_y + .2 + P.ESP_W, ze + 1, ESPC));
+esp.add(box(P.WALL + P.IN_L - 7.3, P.OUT_W / 2 - 4.5, ze + 1, P.WALL + P.IN_L + .6, P.OUT_W / 2 + 4.5, ze + 4.2, 0xc8c8c8));
+add("esp", "ESP32-S3-Zero", "koupené", "#1f7a44", `${P.ESP_L} × ${P.ESP_W} mm`, "řízení, WiFi, web UI", esp, new THREE.Vector3(P.esp_x + 8, P.esp_y + 9, ze + 8));
+
+const rs = new THREE.Group();
+rs.add(box(P.rs_x + .25, P.rs_y + .25, P.FLOOR, P.rs_x + .25 + P.RS_W, P.rs_y + .25 + P.RS_L, P.FLOOR + 1.6, RSC));
+rs.add(box(P.rs_x + 1, P.rs_y + .5, P.FLOOR + 1.6, P.rs_x + P.RS_W - .5, P.rs_y + 10.5, P.FLOOR + 11, 0x2f8f2f));
+add("rs", "Modul MAX485", "koupené (GME 775-680)", "#2457b5", `${P.RS_L} × ${P.RS_W} mm`, "převod UART na DMX (RS-485)", rs, new THREE.Vector3(P.rs_x + 6, P.rs_y + 30, P.FLOOR + 8));
+
+const xlr = new THREE.Group();
+const body = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 22, 48), matOf(XLRC)); body.rotation.z = Math.PI / 2; body.position.set(P.WALL + 11, P.OUT_W / 2, P.XLR_Z); xlr.add(body);
+xlr.add(box(-2.5, P.OUT_W / 2 - 13, P.XLR_Z - 15.5, 0, P.OUT_W / 2 + 13, P.XLR_Z + 15.5, 0x1d1f22));
+add("xlr", "Neutrik NC3FD-LX", "koupené (GME)", "#a7adb3", "příruba 26 × 31 mm", "DMX výstup, 10m kabel k 1. světlu", xlr, new THREE.Vector3(-6, P.OUT_W / 2 + 10, P.XLR_Z + 17));
+
+// dimensions
+const dims = new THREE.Group(); W.add(dims);
+const dimObjs = [];
+function dim(a, b, text, off) {
+  const A = new THREE.Vector3(...a).add(new THREE.Vector3(...off)), B = new THREE.Vector3(...b).add(new THREE.Vector3(...off));
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), A, A, B, B, new THREE.Vector3(...b)]);
+  dims.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xe8251a })));
+  const el = document.createElement("div"); el.className = "dim"; const s = document.createElement("span"); s.textContent = text; el.appendChild(s);
+  const o = new CSS2DObject(el); o.position.copy(A.clone().add(B).multiplyScalar(.5)); dims.add(o); dimObjs.push(o);
+}
+dim([0, 0, 0], [P.OUT_L, 0, 0], `OUT_L ${P.OUT_L}`, [0, -10, 0]);
+dim([P.OUT_L, 0, 0], [P.OUT_L, P.OUT_W, 0], `OUT_W ${P.OUT_W}`, [10, 0, 0]);
+dim([0, 0, 0], [0, 0, P.BOX_H], `BOX_H ${P.BOX_H}`, [0, -10, 0]);
+dim([0, P.OUT_W / 2 - P.XLR_HOLE / 2, P.XLR_Z - 15.5], [0, P.OUT_W / 2 + P.XLR_HOLE / 2, P.XLR_Z - 15.5], `XLR_HOLE ${P.XLR_HOLE}`, [-6, 0, -6]);
+const uz = P.FLOOR + P.ESP_LIFT + P.USB_Z;
+dim([P.OUT_L, P.OUT_W / 2 - P.USB_W / 2, uz + P.USB_H / 2], [P.OUT_L, P.OUT_W / 2 + P.USB_W / 2, uz + P.USB_H / 2], `USB_W ${P.USB_W} × USB_H ${P.USB_H}`, [6, 0, 10]);
+
+// side list
+const list = document.getElementById("list");
+list.innerHTML = parts.map((p, i) => `<li data-i="${i}"><b><span class="n">${i + 1}</span><i style="background:${p.color}"></i>${p.name}</b><small>${p.mat} · ${p.size}</small><small>${p.purpose}</small></li>`).join("");
+const emiss = (o, on) => o.traverse((m) => { if (m.material) m.material.emissive = new THREE.Color(on ? 0x7a1a12 : 0); });
+list.querySelectorAll("li").forEach((li) => {
+  li.onmouseenter = () => emiss(parts[li.dataset.i].obj, true);
+  li.onmouseleave = () => emiss(parts[li.dataset.i].obj, false);
+});
+
+// cards
+const kv = [["Venkovní", `${P.OUT_L} × ${P.OUT_W} × ${P.BOX_H + P.LID} mm`], ["Vnitřní", `${P.IN_L} × ${P.IN_W} × ${P.IN_H} mm`], ["Stěna / dno / víko", `${P.WALL} / ${P.FLOOR} / ${P.LID} mm`], ["Otvor XLR", `Ø ${P.XLR_HOLE}, šrouby ${P.XLR_SCREW_DX} × ${P.XLR_SCREW_DZ}`], ["Výřez USB-C", `${P.USB_W} × ${P.USB_H} mm`]];
+document.getElementById("kv").innerHTML = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+const pr = [["1 Testy", `${st.test_xlr.g + st.test_usb.g} g`], ["2 Vanička", `${st.vanicka.g} g`], ["3 Víko", `${st.vicko.g} g`], ["Celkem", `${st.test_xlr.g + st.test_usb.g + st.vanicka.g + st.vicko.g} g`]];
+document.getElementById("print").innerHTML = pr.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+
+// modes, views
+const ctl = new OrbitControls(cam, ren.domElement); ctl.enableDamping = true;
+let mode = "open";
+function setMode(m) {
+  mode = m;
+  lidG.position.z = m === "open" ? 30 : 0;
+  lidG.visible = m !== "nolid";
+  parts[1].lo.visible = lidG.visible;
+  parts[1].lo.position.z = P.BOX_H + 2 + lidG.position.z;
+  document.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+}
+const R = 190;
+const views = { iso: [-.55, .55, .75], front: [-1, 0.0001, 0], back: [1, 0.0001, 0], top: [0.0001, 1, 0.0001] };
+function setView(v) {
+  const d = new THREE.Vector3(...views[v]).normalize().multiplyScalar(R);
+  cam.position.copy(d); ctl.target.set(0, 8, 0); ctl.update();
+  document.querySelectorAll("[data-v]").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+}
+document.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => setMode(b.dataset.m));
+document.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => setView(b.dataset.v));
+const dimBtn = document.getElementById("dims");
+dimBtn.onclick = () => { dims.visible = !dims.visible; dimObjs.forEach((o) => o.visible = dims.visible); dimBtn.classList.toggle("on", dims.visible); };
+
+function size() { const w = stage.clientWidth, h = stage.clientHeight; ren.setSize(w, h); lab.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const ro = new ResizeObserver(size); ro.observe(stage);
+setMode("open"); setView("iso"); size();
+(function loop() { ctl.update(); ren.render(scene, cam); lab.render(scene, cam); requestAnimationFrame(loop); })();
+window.__preview = { OUT: [P.OUT_L, P.OUT_W, P.BOX_H + P.LID], grams: pr[3][1] };
+}
+</script>
+</body>
+</html>
