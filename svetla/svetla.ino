@@ -75,7 +75,10 @@ uint32_t cfgVersion = 0;
 
 int      look        = -1;                   // -1 = nic, 0.. nálady, 100.. efekty
 int      song        = -1;                   // vybraná skladba (-1 = žádná, board ukazuje vše)
-uint8_t  brightness  = 255;
+uint8_t  brightness  = 255;                  // cílový jas z webu
+float    brightOut   = 255.0f;               // jas posílaný do světel (plynule dojíždí k cíli)
+uint32_t lastRenderMs = 0;
+const float BRIGHT_SMOOTH_MS = 90.0f;        // časová konstanta dojezdu jasu (posuvník bez schodů)
 bool     blackout    = false;
 bool     strobeOn    = false;
 uint32_t strobeSeenMs = 0;                   // keep-alive z webu (pojistka proti zaseknutí)
@@ -199,6 +202,12 @@ void renderEngine(uint32_t now) {
   float t = (fadeLenMs == 0) ? 1.0f
           : constrain((float)(now - fadeStartMs) / fadeLenMs, 0.0f, 1.0f);
   double beats = beatsNow(now);
+  uint32_t dt = lastRenderMs ? now - lastRenderMs : 0;
+  lastRenderMs = now;
+  float k = dt >= 1 ? 1.0f - expf(-(float)dt / BRIGHT_SMOOTH_MS) : 0.0f;
+  brightOut += ((float)brightness - brightOut) * k;
+  if (fabsf(brightOut - brightness) < 0.5f) brightOut = brightness;
+  uint8_t dim = (uint8_t)lroundf(brightOut);
 
   for (int i = 0; i < NUM_FIXTURES; i++) {
     current[i] = mixRGBW(fadeFrom[i], targetColor(cfg, look, i, NUM_FIXTURES, (beats - fxOrigin) * fxSpeed), t);
@@ -209,7 +218,7 @@ void renderEngine(uint32_t now) {
     uint8_t strobe = 0;
     if (strobeOn) { c = {0, 0, 0, 255}; strobe = STROBE_VALUE; }
 
-    dmx[base + 0] = brightness;
+    dmx[base + 0] = dim;
     dmx[base + 1] = (uint8_t)constrain(c.r, 0.0f, 255.0f);
     dmx[base + 2] = (uint8_t)constrain(c.g, 0.0f, 255.0f);
     dmx[base + 3] = (uint8_t)constrain(c.b, 0.0f, 255.0f);
