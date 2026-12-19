@@ -78,7 +78,8 @@ int      song        = -1;                   // vybraná skladba (-1 = žádná,
 uint8_t  brightness  = 255;                  // cílový jas z webu
 float    brightOut   = 255.0f;               // jas posílaný do světel (plynule dojíždí k cíli)
 uint32_t lastRenderMs = 0;
-const float BRIGHT_SMOOTH_MS = 90.0f;        // časová konstanta dojezdu jasu (posuvník bez schodů)
+const float BRIGHT_SMOOTH_MS = 90.0f;
+const bool  HIRES_DIM = true;                // jemnější přechody: intenzitu nese master dimmer (CH1), barvy poměr        // časová konstanta dojezdu jasu (posuvník bez schodů)
 bool     blackout    = false;
 bool     strobeOn    = false;
 uint32_t strobeSeenMs = 0;                   // keep-alive z webu (pojistka proti zaseknutí)
@@ -218,11 +219,29 @@ void renderEngine(uint32_t now) {
     uint8_t strobe = 0;
     if (strobeOn) { c = {0, 0, 0, 255}; strobe = STROBE_VALUE; }
 
-    dmx[base + 0] = dim;
-    dmx[base + 1] = (uint8_t)constrain(c.r, 0.0f, 255.0f);
-    dmx[base + 2] = (uint8_t)constrain(c.g, 0.0f, 255.0f);
-    dmx[base + 3] = (uint8_t)constrain(c.b, 0.0f, 255.0f);
-    dmx[base + 4] = (uint8_t)constrain(c.w, 0.0f, 255.0f);
+    if (HIRES_DIM) {
+      // Výstup světla = master/255 * barva. Master nastavíme co nejníž (těsně nad nejsilnější
+      // barvou) a barvy roztáhneme nahoru: dvě 8bitová čísla dohromady dají jemnější kroky
+      // než jedno, takže pomalé přechody a tmavé odstíny neskáčou po schodech.
+      float s = brightOut / 255.0f;
+      float T[4] = { constrain(c.r, 0.0f, 255.0f) * s, constrain(c.g, 0.0f, 255.0f) * s,
+                     constrain(c.b, 0.0f, 255.0f) * s, constrain(c.w, 0.0f, 255.0f) * s };
+      float peak = fmaxf(fmaxf(T[0], T[1]), fmaxf(T[2], T[3]));
+      if (peak < 0.05f) {
+        for (int k = 0; k < 5; k++) dmx[base + k] = 0;
+      } else {
+        float m = ceilf(peak);
+        if (m > 255.0f) m = 255.0f;
+        dmx[base + 0] = (uint8_t)m;
+        for (int k = 0; k < 4; k++) dmx[base + 1 + k] = (uint8_t)lroundf(constrain(T[k] * 255.0f / m, 0.0f, 255.0f));
+      }
+    } else {
+      dmx[base + 0] = dim;
+      dmx[base + 1] = (uint8_t)constrain(c.r, 0.0f, 255.0f);
+      dmx[base + 2] = (uint8_t)constrain(c.g, 0.0f, 255.0f);
+      dmx[base + 3] = (uint8_t)constrain(c.b, 0.0f, 255.0f);
+      dmx[base + 4] = (uint8_t)constrain(c.w, 0.0f, 255.0f);
+    }
     dmx[base + 5] = strobe;
     dmx[base + 6] = 0;                       // funkce: běžné DMX řízení
     dmx[base + 7] = 0;
