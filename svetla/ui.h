@@ -161,6 +161,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     #songBtn { max-width:52vw; }
     .pad { display:none; }
   }
+  a.navlink { color:inherit; text-decoration:none; padding:7px 14px; }
 </style>
 </head>
 <body>
@@ -175,6 +176,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <button class="tab" id="tabAll">Vše</button>
   </div>
   <div class="status">
+    <a class="pill navlink" href="/nahled">Náhled</a>
+    <a class="pill navlink" href="/upravit">Úpravy</a>
     <span id="src" class="pill">…</span>
     <span id="conn" class="pill">připojuji…</span>
   </div>
@@ -740,6 +743,7 @@ const char EDIT_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <header>
   <h1>Úpravy</h1>
   <a href="/">← ovládání</a>
+  <a href="/nahled">Náhled</a>
   <span id="status">načítám…</span>
   <button id="btnReset" class="ghost">Výchozí</button>
   <button id="btnUndo" class="ghost">Zahodit změny</button>
@@ -1202,11 +1206,12 @@ const char NAHLED_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   .pill { padding:3px 9px; border-radius:999px; border:1px solid #34343c; color:#8c8c99; font-size:13px; }
   .pill.ok { color:#38c172; } .pill.warn { color:#ffb020; } .pill.bad { color:#ff4d4d; }
   .hidden { display:none !important; }
+  a.navlink { color:#f2f2f5; text-decoration:none; }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
-<div id="info" class="box"><b>Náhled</b><span id="src" class="pill">…</span><span id="bo" class="pill bad hidden">BLACKOUT</span><span id="st" class="pill hidden">STROBO</span></div>
+<div id="info" class="box"><a class="pill navlink" href="/">← ovládání</a><a class="pill navlink" href="/upravit">Úpravy</a><b>Náhled</b><span id="src" class="pill">…</span><span id="bo" class="pill bad hidden">BLACKOUT</span><span id="st" class="pill hidden">STROBO</span></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const state = { fx:4, ch:8 };
