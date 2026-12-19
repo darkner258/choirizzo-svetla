@@ -141,6 +141,14 @@ int main() {
   CHECK(parseConfig("L|ŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽŽ|00000000|00000000\n", cfg, err, sizeof err));
   CHECK(strlen(cfg.looks[0].name) % 2 == 0 && strlen(cfg.looks[0].name) < (size_t)NAME_LEN);
 
+  // light order line
+  CHECK(parseConfig("L|A|FF000000|0000FF00\nO|2,1,4,3\n", cfg, err, sizeof err));
+  CHECK(cfg.nOrder == 4 && fixturePos(cfg, 0, 4) == 1 && fixturePos(cfg, 1, 4) == 0 && fixturePos(cfg, 3, 4) == 2);
+  CHECK(fixturePos(cfg, 0, 3) == 0);                      // wrong count -> address order
+  CHECK(!parseConfig("O|1,1,2,3\n", cfg, err, sizeof err));
+  CHECK(!parseConfig("O|1,x,2\n", cfg, err, sizeof err));
+  CHECK(parseConfig("L|A|FF000000|0000FF00\n", cfg, err, sizeof err) && cfg.nOrder == 0 && fixturePos(cfg, 2, 4) == 2);
+
   printf(fails ? "%d FAILED\n" : "ALL OK\n", fails);
   return fails != 0;
 }

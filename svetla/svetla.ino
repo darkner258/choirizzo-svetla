@@ -98,6 +98,8 @@ uint32_t cfgVersion = 0;
 int      look        = -1;                   // -1 = nic, 0.. nálady, 100.. efekty
 int      song        = -1;                   // vybraná skladba (-1 = žádná, board ukazuje vše)
 uint8_t  brightness  = 255;                  // cílový jas z webu
+int      identFix    = -1;                    // „Najdi světla“: rozsvítí jen toto světlo (0..)
+uint32_t identUntil  = 0;
 float    brightOut   = 255.0f;               // jas posílaný do světel (plynule dojíždí k cíli)
 uint32_t lastRenderMs = 0;
 const float BRIGHT_SMOOTH_MS = 90.0f;
@@ -233,11 +235,13 @@ void renderEngine(uint32_t now) {
   uint8_t dim = (uint8_t)lroundf(brightOut);
 
   for (int i = 0; i < NUM_FIXTURES; i++) {
-    current[i] = mixRGBW(fadeFrom[i], targetColor(cfg, look, i, NUM_FIXTURES, (beats - fxOrigin) * fxSpeed), t);
+    current[i] = mixRGBW(fadeFrom[i], targetColor(cfg, look, fixturePos(cfg, i, NUM_FIXTURES), NUM_FIXTURES,
+                                                  (beats - fxOrigin) * fxSpeed), t);
 
     int base = START_ADDRESS + i * FIX_CHANNELS;    // index do dmx[]
     if (base + FIX_CHANNELS - 1 > 512) break;
     RGBW c = current[i];
+    if (identFix >= 0) c = (i == identFix) ? RGBW{0, 0, 0, 255} : RGBW_BLACK;   // „Najdi světla“
     uint8_t strobe = 0;
     if (strobeOn) { c = {0, 0, 0, 255}; strobe = STROBE_VALUE; }
 
@@ -324,6 +328,17 @@ void sendPage(const char* html) {
   server.send_P(200, "text/html; charset=utf-8", html);
 }
 
+// Pořadí světel zleva jako "2,1,3,4" (pro náhled)
+const char* orderStr() {
+  static char s[4 * MAX_ORDER];
+  int n = 0;
+  for (int p = 0; p < NUM_FIXTURES; p++)
+    for (int i = 0; i < NUM_FIXTURES; i++)
+      if (fixturePos(cfg, i, NUM_FIXTURES) == p) n += snprintf(s + n, sizeof(s) - n, "%s%d", p ? "," : "", i + 1);
+  s[n] = 0;
+  return s;
+}
+
 int stateJson(char* buf, size_t size) {
   uint32_t now = millis();
   double len = beatLenMs();
@@ -331,14 +346,14 @@ int stateJson(char* buf, size_t size) {
   if (ph < 0) ph += len;
   return snprintf(buf, size,
     "{\"look\":%d,\"song\":%d,\"speed\":%.2f,\"bpm\":%.2f,\"beatMs\":%d,\"bright\":%u,\"blackout\":%d,\"strobe\":%d,"
-    "\"src\":\"%s\",\"rssi\":%d,\"fx\":%d,\"ch\":%d,\"addr\":%d,\"cfg\":%lu}",
+    "\"src\":\"%s\",\"rssi\":%d,\"fx\":%d,\"ch\":%d,\"addr\":%d,\"cfg\":%lu,\"order\":\"%s\",\"ident\":%d}",
     look, song, fxSpeed, bpm, (int)ph, brightness, blackout ? 1 : 0, strobeOn ? 1 : 0,
     artnetActive() ? "artnet" : "esp", apMode ? 0 : (int)WiFi.RSSI(),
-    NUM_FIXTURES, FIX_CHANNELS, START_ADDRESS, (unsigned long)cfgVersion);
+    NUM_FIXTURES, FIX_CHANNELS, START_ADDRESS, (unsigned long)cfgVersion, orderStr(), identFix);
 }
 
 void handleState() {
-  char buf[300];
+  char buf[400];
   stateJson(buf, sizeof(buf));
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", buf);
@@ -414,6 +429,10 @@ bool applyCmd(const String& q) {
       alignBeat(now);
     }
     if (id == -1 || isLookId(cfg, id) || isEffectId(cfg, id)) startLook(id, now, id == -1 ? -1 : fade);
+  } else if (c == "ident") {                 // „Najdi světla“: jedno světlo bíle na 4 s, -1 = konec
+    int k = v.toInt();
+    identFix = (k >= 0 && k < NUM_FIXTURES) ? k : -1;
+    identUntil = now + 4000;
   } else if (c == "stop") {                  // okamžitě tma, bez prolnutí
     look = -1;
     for (int i = 0; i < NUM_FIXTURES; i++) { current[i] = RGBW_BLACK; fadeFrom[i] = RGBW_BLACK; }
@@ -460,7 +479,7 @@ MiniWs ws(81);
 const uint8_t WS_SUB_DMX = 1;
 
 void pushState() {
-  char buf[310] = "S:";
+  char buf[410] = "S:";
   int n = stateJson(buf + 2, sizeof(buf) - 2);
   ws.sendAll(buf, 2 + n);
 }
@@ -667,6 +686,7 @@ void loop() {
 
   uint32_t now = millis();
   if (strobeOn && now - strobeSeenMs > 800) strobeOn = false;   // pojistka
+  if (identFix >= 0 && (int32_t)(now - identUntil) > 0) identFix = -1;
 
   static uint32_t lastFrameUs = 0;
   if (micros() - lastFrameUs >= FRAME_US || frameNow) {

@@ -682,6 +682,9 @@ const char EDIT_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   button { cursor:pointer; }
   button.primary { background:var(--accent); border-color:var(--accent); font-weight:600; }
   button.ghost { background:transparent; }
+  .orderRow { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-bottom:8px; }
+  .orderCell { display:flex; flex-direction:column; gap:6px; margin:0; }
+  .orderCell.bad { border-color:#ff4d4d; }
   button.icon { padding:8px 10px; min-width:40px; }
   button:disabled { opacity:.35; }
   main { max-width:1100px; margin:0 auto; padding:14px; }
@@ -760,6 +763,10 @@ const char EDIT_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   <p class="hint">Krok a přechod jsou v dobách. Střih barev, střídání a běžící světlo naskočí okamžitě, prolínání a duha se prolnou.</p>
   <div id="effects"></div>
   <button class="addRow" id="addFx">+ Přidat efekt</button>
+
+  <h2>Pořadí světel</h2>
+  <p class="hint">Jak světla stojí na pódiu zleva doprava (z pohledu publika). Efekty (běh, vlna, vnitřní/vnější) i náhled se podle toho řídí. Tlačítkem Najdi se vybrané světlo na 4 s rozsvítí bíle, ostatní zhasnou.</p>
+  <div id="order" class="orderRow"></div>
 
   <h2>Setlist</h2>
   <p class="hint">Pořadí skladeb na koncert. Na ovládání po něm jdou šipky ◀ ▶, ostatní skladby z repertoáru zůstanou v kartách pod setlistem. Prázdný setlist = šipky jdou po celém repertoáru.</p>
@@ -840,14 +847,14 @@ let savedText = "";
 // Song parts point at look/effect objects, so renaming, reordering or deleting
 // a look keeps songs right. In the text they are written by name.
 function parse(text, problems = []) {
-  const d = { looks:[], effects:[], songs:[], setlist:[] };
+  const d = { looks:[], effects:[], songs:[], setlist:[], order:null };
   // A line that does not start with "L|", "E|", "S|" or "P|" continues the previous one:
   // copying long lines from a chat or a note often breaks them in the middle.
   const rows = [];
   for (const r0 of text.replace(/\u00a0/g, " ").split(/\r?\n/)) {
     const r = r0.trim();
     if (!r || r.startsWith("#")) continue;
-    if (/^[LESP]\|/.test(r) || !rows.length) rows.push(r);
+    if (/^[LESPO]\|/.test(r) || !rows.length) rows.push(r);
     else rows[rows.length - 1] = (rows[rows.length - 1] + " " + r).replace(/\s*([,=|@#])\s*/g, "$1").replace(/ {2,}/g, " ");
   }
   for (const raw of rows) {
@@ -856,6 +863,11 @@ function parse(text, problems = []) {
     else if (f[0] === "E" && f.length === 6)
       d.effects.push({ name:f[1], type:f[2], step:parseFloat(f[3]) || 1, fade:parseFloat(f[4]) || 0,
                        colors:f[5] ? f[5].split(",").map((c) => c.toUpperCase()) : [] });
+    else if (f[0] === "O" && f.length === 2) {
+      const o = f[1].split(",").map((x) => parseInt(x, 10));
+      if (o.every((x) => x >= 1) && new Set(o).size === o.length) d.order = o;
+      else problems.push(`Pořadí světel: ${f[1]} – čísla 1… bez opakování`);
+    }
     else if (f[0] !== "S" && f[0] !== "P") problems.push(`Nerozumím řádku: ${raw}`);
   }
   const find = (nm) => d.looks.find((l) => l.name === nm) || d.effects.find((e) => e.name === nm);
@@ -918,6 +930,7 @@ function serialize(d) {
     lines.push(`S|${songName(s)}|${bpm && bpm < 30 ? 30 : bpm}|${parts.join(",")}`);
   });
   d.setlist.filter((s) => d.songs.includes(s)).forEach((s) => lines.push(`P|${songName(s)}`));
+  if (d.order && d.order.some((v, i) => v !== i + 1)) lines.push(`O|${d.order.join(",")}`);
   return lines.join("\n") + "\n";
 }
 function validate(d) {
@@ -927,6 +940,7 @@ function validate(d) {
   const sn = d.songs.map(songName);
   const sdup = sn.find((n, i) => sn.indexOf(n) !== i);
   if (sdup) return `Skladba „${sdup}“ je v repertoáru dvakrát – názvy skladeb musí být různé (setlist na ně odkazuje jménem).`;
+  if (d.order && new Set(d.order).size !== d.order.length) return "Pořadí světel: každé světlo může být jen na jednom místě.";
   for (const e of d.effects) {
     const t = TYPES.find((x) => x.id === e.type);
     if (e.colors.length < t.min && e.type !== "rainbow") return `Efekt „${e.name}“ potřebuje aspoň ${t.min} barvy.`;
@@ -1112,7 +1126,24 @@ function render() {
   free.forEach((s) => pick.appendChild(el("option", { value:data.songs.indexOf(s), textContent:songName(s) })));
   pick.disabled = $("setAddBtn").disabled = !free.length;
   $("setClear").disabled = !data.setlist.length;
+  renderOrder();
   if (document.activeElement !== $("txt")) $("txt").value = serialize(data);
+}
+
+let numFix = 4;
+function renderOrder() {
+  if (!data.order || data.order.length !== numFix) data.order = Array.from({ length:numFix }, (_, i) => i + 1);
+  const O = $("order"); O.innerHTML = "";
+  const dupes = data.order.filter((v, i) => data.order.indexOf(v) !== i);
+  data.order.forEach((v, p) => {
+    const sel = el("select", { onchange:(e) => { data.order[p] = +e.target.value; changed(); } });
+    for (let k = 1; k <= numFix; k++)
+      sel.appendChild(el("option", { value:k, selected:k === v, textContent:`Světlo ${k} (d${String(1 + (k - 1) * 8).padStart(3, "0")})` }));
+    O.appendChild(el("div", { className:"row orderCell" + (dupes.includes(v) ? " bad" : "") },
+      el("span", { className:"hint", style:"margin:0", textContent:p === 0 ? "vlevo" : p === numFix - 1 ? "vpravo" : `${p + 1}.` }),
+      sel,
+      el("button", { textContent:"Najdi", onclick:() => cmd({ c:"ident", v:v - 1 }) })));
+  });
 }
 
 function setStatus(text, cls) { const s = $("status"); s.textContent = text; s.className = cls || ""; }
@@ -1164,6 +1195,7 @@ $("addFx").addEventListener("click", () => { data.effects.push({ name:"Nový efe
 
 // ---------- server ----------
 function cmd(params) { return fetch("/cmd?" + new URLSearchParams(params), { cache:"no-store" }).catch(() => {}); }
+fetch("/state", { cache:"no-store" }).then((r) => r.json()).then((s) => { if (s.fx && s.fx !== numFix) { numFix = s.fx; render(); } }).catch(() => {});
 async function load() {
   try {
     savedText = await (await fetch("/config", { cache:"no-store" })).text();
@@ -1268,13 +1300,15 @@ const char NAHLED_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <div id="info" class="box"><a class="pill navlink" href="/">← ovládání</a><a class="pill navlink" href="/upravit">Úpravy</a><b>Náhled</b><span id="src" class="pill">…</span><span id="bo" class="pill bad hidden">BLACKOUT</span><span id="st" class="pill hidden">STROBO</span></div>
 <script>
 const $ = (id) => document.getElementById(id);
-const state = { fx:4, ch:8 };
+const state = { fx:4, ch:8, order:[0, 1, 2, 3] };
 
 const cfg = { space:1.4, dist:1.0 };   // rozestup a vzdálenost od zdi (m)
 
 // ---------- data from the ESP ----------
 function showState(s) {
     state.fx = s.fx || 4; state.ch = s.ch || 8;
+    const o = (s.order || "").split(",").map((x) => parseInt(x, 10) - 1).filter((x) => x >= 0 && x < state.fx);
+    state.order = o.length === state.fx ? o : Array.from({ length:state.fx }, (_, i) => i);
     $("src").textContent = s.src === "artnet" ? "QLC+ (Art-Net)" : "ESP";
     $("src").className = "pill " + (s.src === "artnet" ? "warn" : "ok");
     $("bo").classList.toggle("hidden", !s.blackout);
@@ -1382,10 +1416,10 @@ function draw() {
   ctx.save();
   ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
   ctx.globalCompositeOperation = "lighter";                          // colours add up like light
-  for (let i = 0; i < n; i++) {
-    const f = fixture(i);
+  for (let p = 0; p < n; p++) {
+    const f = fixture(state.order[p] ?? p);                          // p = pozice zleva
     if (f.lvl <= 0.002) continue;
-    const xm = (i - (n - 1) / 2) * cfg.space;                       // metres from centre
+    const xm = (p - (n - 1) / 2) * cfg.space;                       // metres from centre
     const cx = wx + ww / 2 + xm * sc;
     // pool: grows wider the further the light stands from the wall
     const width = Math.max(0.35, 2 * TAN * (cfg.dist + 1.2)) * sc;
@@ -1410,9 +1444,10 @@ function draw() {
 
   // fixtures on the floor (lens shows colour)
   ctx.globalCompositeOperation = "source-over";
-  for (let i = 0; i < n; i++) {
-    const f = fixture(i);
-    const cx = wx + ww / 2 + (i - (n - 1) / 2) * cfg.space * sc;
+  for (let p = 0; p < n; p++) {
+    const fi = state.order[p] ?? p;
+    const f = fixture(fi);
+    const cx = wx + ww / 2 + (p - (n - 1) / 2) * cfg.space * sc;
     const fy = floorY + Math.min(40, cfg.dist * sc * 0.18);
     const rw = Math.max(10, 0.13 * sc), rh = rw * 0.38;
     ctx.fillStyle = "#1c1c21";
@@ -1420,6 +1455,8 @@ function draw() {
     const L = f.lvl;
     ctx.fillStyle = `rgb(${Math.round(30 + f.r * 225 * L)},${Math.round(30 + f.g * 225 * L)},${Math.round(30 + f.b * 225 * L)})`;
     ctx.beginPath(); ctx.ellipse(cx, fy, rw * 0.85, rh, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#8c8c99"; ctx.font = "600 13px -apple-system, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(String(fi + 1), cx, fy + rh * 1.4 + 18);           // číslo světla (adresa)
   }
 }
 

@@ -11,6 +11,8 @@
 //                                          řádky S až za L a E)
 //    P|Název skladby                      setlist: skladba z repertoáru, pořadí = pořadí řádků P
 //                                          (řádky P až za řádky S)
+//    O|2,1,3,4                            pořadí světel zleva doprava (čísla světel podle
+//                                          DMX adresy: 1 = d001, 2 = d009, ...); bez řádku 1,2,3,4
 //  Barvy jsou RRGGBBWW hex (R, G, B, bílá). Krok a přechod jsou v dobách.
 //  Typy efektů:
 //    fade     plynulé prolínání barev (barva drží "krok", přechod trvá "přechod")
@@ -27,6 +29,9 @@
 #include <math.h>
 
 struct RGBW { float r, g, b, w; };
+#ifndef MAX_ORDER
+#define MAX_ORDER 16
+#endif
 
 static inline RGBW mixRGBW(const RGBW& a, const RGBW& b, float t) {
   return { a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t,
@@ -77,7 +82,16 @@ struct Config {
   int       nSongs = 0;
   uint8_t   setlist[MAX_SONGS];                    // indexy do songs[] v pořadí setlistu
   int       nSet = 0;
+  uint8_t   order[MAX_ORDER];                      // pozice zleva -> číslo světla (1..)
+  int       nOrder = 0;                            // 0 = světla stojí v pořadí adres
 };
+
+// Pozice světla i (0..nFix-1) zleva; bez platného řádku O pozice = i.
+static inline int fixturePos(const Config& c, int i, int nFix) {
+  if (c.nOrder != nFix) return i;
+  for (int p = 0; p < nFix; p++) if (c.order[p] == i + 1) return p;
+  return i;
+}
 
 #include "nastaveni.h"                             // DEFAULT_CONFIG: výchozí nálady, efekty a skladby
 
@@ -126,7 +140,7 @@ static inline int findByName(const Config& c, const char* nm) {
 // Načte konfiguraci. Při chybě vrátí false, popis v err (cfg se nemění).
 static inline bool parseConfig(const char* text, Config& cfg, char* err, size_t errLen) {
   static Config tmp;                               // velká struktura – ne na zásobník
-  tmp.nLooks = 0; tmp.nFx = 0; tmp.nSongs = 0; tmp.nSet = 0;
+  tmp.nLooks = 0; tmp.nFx = 0; tmp.nSongs = 0; tmp.nSet = 0; tmp.nOrder = 0;
   size_t len = strlen(text);
   if (len > (size_t)MAX_CONFIG_TEXT) { snprintf(err, errLen, "konfigurace je moc dlouha"); return false; }
   static char buf[MAX_CONFIG_TEXT + 1];
@@ -230,6 +244,21 @@ static inline bool parseConfig(const char* text, Config& cfg, char* err, size_t 
         ps = comma + 1;
       }
       tmp.nSongs++;
+    } else if (f[0][0] == 'O' && f[0][1] == 0) {
+      if (n != 2) { snprintf(err, errLen, "radek %d: poradi potrebuje 2 pole", lineNo); return false; }
+      tmp.nOrder = 0;
+      uint32_t seen = 0;
+      for (char* q = f[1]; *q; ) {
+        while (*q == ' ' || *q == ',') q++;
+        if (!*q) break;
+        int v = (int)strtol(q, &q, 10);
+        if (v < 1 || v > MAX_ORDER || (seen & (1u << v)) || tmp.nOrder >= MAX_ORDER) {
+          snprintf(err, errLen, "radek %d: poradi svetel musi byt cisla 1..%d bez opakovani", lineNo, MAX_ORDER); return false;
+        }
+        seen |= 1u << v;
+        tmp.order[tmp.nOrder++] = (uint8_t)v;
+        while (*q && *q != ',') { if (*q != ' ') { snprintf(err, errLen, "radek %d: poradi svetel jen cisla", lineNo); return false; } q++; }
+      }
     } else if (f[0][0] == 'P' && f[0][1] == 0) {
       if (n != 2) { snprintf(err, errLen, "radek %d: setlist potrebuje 2 pole", lineNo); return false; }
       if (tmp.nSet >= MAX_SONGS) { snprintf(err, errLen, "max %d skladeb v setlistu", MAX_SONGS); return false; }
