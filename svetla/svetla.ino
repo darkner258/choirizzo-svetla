@@ -19,13 +19,37 @@
 #include <ESPmDNS.h>
 #include <ArduinoOTA.h>
 #include <Preferences.h>
+#include <HTTPClient.h>
+#include <HTTPUpdate.h>
+#include <WiFiClientSecure.h>
 #include <math.h>
 #include "engine.h"
 #include "ui.h"
 #include "ws.h"
 
-// ---------- WiFi kapely ----------
-#include "secrets.h"                         // WIFI_SSID, WIFI_PASS (mimo git, vzor v secrets.example.h)
+// ---------- Verze a tajné údaje ----------
+#if __has_include("version.h")
+#include "version.h"                         // FW_VERSION – generuje ota.sh / GitHub Actions
+#endif
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
+
+// WiFi a hesla jsou v secrets.h (mimo git, vzor v secrets.example.h). Při prvním startu
+// se uloží do paměti ESP, takže veřejně sestavený firmware z GitHubu (s prázdnými
+// secrets) je pak převezme a hesla nikde ve veřejném souboru nejsou.
+#include "secrets.h"
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD ""
+#endif
+#ifndef AP_PASSWORD
+#define AP_PASSWORD ""
+#endif
+const char* LEGACY_PASS = "svetla1234";      // původní heslo, jen když žádné jiné není
+String wifiSsid, wifiPass, otaPass, apPass;
+
+// Aktualizace firmware tlačítkem v Úpravách (stahuje poslední build z GitHubu)
+const char* FW_BASE_URL = "https://github.com/darkner258/choirizzo-svetla/releases/download/latest/";
 
 const bool  USE_STATIC_IP = false;           // na kapelní WiFi doporučeno true
 IPAddress   STATIC_IP(192, 168, 1, 50);
@@ -33,11 +57,9 @@ IPAddress   GATEWAY  (192, 168, 1, 1);
 IPAddress   SUBNET   (255, 255, 255, 0);
 
 const char* HOSTNAME = "svetla";             // -> http://svetla.local
-const char* OTA_PASS = "svetla1234";         // heslo pro nahrávání firmware přes WiFi
 
 // ---------- Záložní AP (když WiFi nenajde) ----------
 const char* AP_SSID = "BandLights";
-const char* AP_PASS = "svetla1234";          // min. 8 znaků
 const uint32_t WIFI_TIMEOUT_MS = 20000;
 
 // ---------- Světla ----------
@@ -457,9 +479,10 @@ bool connectStation() {
   WiFi.setHostname(HOSTNAME);
   WiFi.mode(WIFI_STA);
   if (USE_STATIC_IP) WiFi.config(STATIC_IP, GATEWAY, SUBNET);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  if (wifiSsid.length() == 0) { Serial.println("WiFi neni nastavena (secrets.h)"); return false; }
+  WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
 
-  Serial.printf("Pripojuji k %s", WIFI_SSID);
+  Serial.printf("Pripojuji k %s", wifiSsid.c_str());
   uint32_t t0 = millis();
   bool blink = false;
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < WIFI_TIMEOUT_MS) {
@@ -478,7 +501,7 @@ bool connectStation() {
 // Během nahrávání krabička neposílá DMX – světla nejdřív zhasnou.
 void setupOta() {
   ArduinoOTA.setHostname(HOSTNAME);
-  ArduinoOTA.setPassword(OTA_PASS);
+  ArduinoOTA.setPassword(otaPass.c_str());
   ArduinoOTA.setMdnsEnabled(false);          // mDNS už běží, jen ohlásíme OTA službu
   MDNS.enableArduino(3232, true);
   ArduinoOTA.onStart([]() {
@@ -495,8 +518,95 @@ void setupOta() {
   ArduinoOTA.begin();
 }
 
+// Údaje přeložené ze secrets.h mají přednost a uloží se; prázdné se doplní z paměti.
+void loadNetSecrets() {
+  Preferences p;
+  p.begin("net", false);
+  auto pick = [&](const char* key, const char* built, const char* fallback) -> String {
+    String stored = p.getString(key, "");
+    if (strlen(built)) {
+      if (stored != built) p.putString(key, String(built));
+      return String(built);
+    }
+    return stored.length() ? stored : String(fallback);
+  };
+  wifiSsid = pick("ssid", WIFI_SSID, "");
+  wifiPass = pick("pass", WIFI_PASS, "");
+  otaPass  = pick("ota",  OTA_PASSWORD, LEGACY_PASS);
+  apPass   = pick("ap",   AP_PASSWORD, LEGACY_PASS);
+  p.end();
+}
+
+// =====================================================================
+//  Aktualizace z GitHubu (tlačítko v Úpravách)
+// =====================================================================
+
+volatile bool fwUpdateReq = false;
+String fwStatus = "";
+
+static String jsonSafe(String s) { s.replace("\\", "/"); s.replace("\"", "'"); s.replace("\n", " "); return s; }
+
+String fetchLatestVersion(String& err) {
+  WiFiClientSecure cli;
+  cli.setInsecure();                         // GitHub přesměrovává na CDN; obsah ověří kontrola obrazu
+  HTTPClient http;
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  http.setTimeout(8000);
+  if (!http.begin(cli, String(FW_BASE_URL) + "version.txt")) { err = "nelze otevřít URL"; return ""; }
+  int code = http.GET();
+  String v;
+  if (code == 200) { v = http.getString(); v.trim(); }
+  else err = "GitHub odpověděl " + String(code);
+  http.end();
+  return v;
+}
+
+void handleFwGet() {
+  String latest, err;
+  if (server.hasArg("check")) {
+    if (apMode) err = "krabička není připojená k internetu";
+    else latest = fetchLatestVersion(err);
+  }
+  String j = String("{\"cur\":\"") + FW_VERSION + "\",\"latest\":\"" + jsonSafe(latest) +
+             "\",\"err\":\"" + jsonSafe(err) + "\",\"status\":\"" + jsonSafe(fwStatus) + "\"}";
+  server.send(200, "application/json", j);
+}
+
+void handleFwPost() {
+  if (apMode) { server.send(409, "text/plain", "bez internetu"); return; }
+  fwStatus = "nahrávám";
+  fwUpdateReq = true;                        // samotná aktualizace až v loop(), ať odpověď odejde
+  server.send(202, "text/plain", "ok");
+}
+
+void runFwUpdate() {
+  fwUpdateReq = false;
+  delay(200);
+  memset(dmx, 0, sizeof(dmx));               // tma, ať nic nezamrzne rozsvícené
+  for (int i = 0; i < 3; i++) { sendDmxFrame(); delay(30); }
+  setLed(10, 0, 10);
+  Serial.println("Aktualizace z GitHubu...");
+
+  WiFiClientSecure cli;
+  cli.setInsecure();
+  httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  httpUpdate.rebootOnUpdate(true);
+  httpUpdate.onProgress([](int done, int total) {
+    setLed((done / 4096) % 2 ? 10 : 0, 0, (done / 4096) % 2 ? 10 : 0);   // bliká fialově
+  });
+  t_httpUpdate_return r = httpUpdate.update(cli, String(FW_BASE_URL) + "svetla.bin");
+  if (r == HTTP_UPDATE_FAILED) {
+    fwStatus = "chyba: " + httpUpdate.getLastErrorString();
+    Serial.println(fwStatus.c_str());
+    setLed(10, 0, 0);
+  } else if (r == HTTP_UPDATE_NO_UPDATES) {
+    fwStatus = "beze změny";
+  }
+}
+
 void setup() {
   Serial.begin(115200);
+  loadNetSecrets();
   memset(dmx, 0, sizeof(dmx));
   memset(artDmx, 0, sizeof(artDmx));
   memset(outDmx, 0, sizeof(outDmx));
@@ -514,7 +624,7 @@ void setup() {
     Serial.println("Sit nenalezena -> zalozni AP");
     WiFi.disconnect(true);
     WiFi.mode(WIFI_AP);
-    WiFi.softAP(AP_SSID, AP_PASS);
+    WiFi.softAP(AP_SSID, apPass.c_str());
     apMode = true;
     setLed(0, 0, 10);                        // modrá = záložní AP
   }
@@ -532,6 +642,8 @@ void setup() {
   server.on("/dmx",     HTTP_GET,  handleDmx);
   server.on("/config",  HTTP_GET,  handleConfigGet);
   server.on("/config",  HTTP_POST, handleConfigPost);
+  server.on("/fw",      HTTP_GET,  handleFwGet);
+  server.on("/fw",      HTTP_POST, handleFwPost);
   server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
   server.begin();
   ws.begin(onWsMessage);
@@ -543,11 +655,13 @@ void setup() {
   Serial.printf("Ovladani: http://%s.local  (http://%s)\n", HOSTNAME, ip.c_str());
   Serial.printf("Upravy:   http://%s.local/upravit\n", HOSTNAME);
   Serial.printf("Nahled:   http://%s.local/nahled\n", HOSTNAME);
+  Serial.printf("Firmware: %s\n", FW_VERSION);
 }
 
 void loop() {
   ArduinoOTA.handle();
   server.handleClient();
+  if (fwUpdateReq) runFwUpdate();
   ws.loop();
   handleArtnet();
 

@@ -1,0 +1,63 @@
+# Po každém pushnutí změny firmwaru sestaví svetla.bin a vystaví ho jako release „latest“.
+# Krabička si ho stáhne tlačítkem Aktualizovat v Úpravách. Build nemá žádná hesla:
+# WiFi a hesla si krabička drží v paměti z posledního nahrání z Macu (secrets.h).
+name: firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ["svetla/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: firmware
+  cancel-in-progress: true
+
+env:
+  FQBN: esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=min_spiffs
+  ESP32_INDEX: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+  ESP32_CORE: "4.0.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Cache ESP32 core
+        uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: arduino15-esp32-${{ env.ESP32_CORE }}
+
+      - name: Install ESP32 core
+        run: |
+          arduino-cli core update-index --additional-urls "$ESP32_INDEX"
+          arduino-cli core install "esp32:esp32@$ESP32_CORE" --additional-urls "$ESP32_INDEX"
+
+      - name: Version and empty secrets
+        run: |
+          VER="${GITHUB_SHA::7}"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          echo "#define FW_VERSION \"$VER\"" > svetla/version.h
+          printf '#pragma once\nconst char* WIFI_SSID = "";\nconst char* WIFI_PASS = "";\n' > svetla/secrets.h
+
+      - name: Compile
+        run: arduino-cli compile --fqbn "$FQBN" --output-dir build svetla
+
+      - name: Publish release "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/svetla.ino.bin svetla.bin
+          echo "$VER" > version.txt
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest svetla.bin version.txt \
+            --title "Firmware $VER" \
+            --notes "Automatický build z $GITHUB_SHA. Nahraje se tlačítkem Aktualizovat v svetla.local/upravit." \
+            --target "$GITHUB_SHA"
