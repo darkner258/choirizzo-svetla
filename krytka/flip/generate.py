@@ -1,7 +1,8 @@
 """Překlápěcí krytka displeje na zadní straně PARu: rámeček + víčko na pantu.
 
-Rámeček (uzavřený obdélník) se nalepí kolem displeje. Víčko leží na rámečku a otáčí se
-na pantu nahoře; čep pantu je kousek filamentu 1,75 mm prostrčený skrz tři očka.
+Rámeček ve tvaru U se nalepí kolem displeje. Víčko leží na rámečku a otáčí se na pantu
+nahoře: oko víčka má na obou koncích tištěný čep, který zapadne do díry v oku rámečku.
+Při nasazování se boky rámečku roztáhnou (rámeček ještě není nalepený).
 Zavřeno: na spodní liště rámečku stojí pružná stěnka (nosník upnutý na obou koncích)
 se zobáčkem, který přesahuje přes hranu víčka. Při zavírání se stěnka prohne ven a zacvakne,
 při otevírání stačí zatáhnout za úchyt vedle ní. Víčko nemá žádné zářezy.
@@ -23,13 +24,14 @@ CLEAR = 1.0        # vůle okna kolem plochy
 GAP = 3.0          # výška rámečku = místo pro vystouplá tlačítka
 LID = 2.4          # tloušťka víčka
 RAIL = 8.0         # šířka bočních a spodní lišty (lepicí plocha)
-RAIL_T = 3.0       # šířka horní lišty (pant je za ní, celkem se vejde do 1 cm okolo)
+RAIL_T = 3.0       # rozestup osy pantu od okna (bez lišty, místo pro víčko a oko)
 TAB = 3.0          # o kolik víčko přečnívá dole (za to se otevírá)
 
 # pant
-PIN_D = 1.75       # čep = filament
-HOLE_F = 1.95      # díra v očkách rámečku (čep drží)
-HOLE_L = 2.15      # díra v oku víčka (otáčí se volně)
+PIN_R = 1.2        # čep na víčku: čtverec natočený o 45°, PIN_R = od středu do rohu
+PIN_LEN = 1.5      # jak hluboko čep zajede do oka rámečku
+HOLE_R = 1.35      # poloměr díry v oku rámečku (rohy čepu mají vůli 0.15)
+STOP_LEN = 6.0     # délka zarážek u ok rámečku
 KR = 2.5           # poloměr oka pantu
 KN = 10.0          # délka krajních ok rámečku
 AX = 0.4           # axiální vůle mezi očky
@@ -48,7 +50,7 @@ NOTCH = 4.0        # tuhá část stěnky na každém konci (víčko je tam zkr�
 WIN_W = AREA_W + 2 * CLEAR
 WIN_H = AREA_H + 2 * CLEAR
 TOP = GAP + LID
-Y_R = WIN_H + RAIL_T            # vnější hrana horní lišty
+Y_R = WIN_H + RAIL_T            # konec bočních lišt, začátek ok
 Y_H = Y_R + HG                  # osa pantu
 Z_H = TOP - KR                  # oko je tečné k vnější ploše víčka
 X0, X1 = -RAIL, WIN_W + RAIL    # vnější šířka
@@ -60,6 +62,8 @@ SEG = 64
 assert Z_H - KR > 0.2, "oko víčka by drhlo o panel"
 strain = 6 * CLIP_T * LIP / CLIP_L ** 2
 if __name__ == "__main__":
+    L = Y_R + RAIL
+    print(f"roztažení boků o {AX + PIN_LEN:.1f} mm: přetvoření {3*RAIL*(AX+PIN_LEN)/(2*L*L)*100:.2f} %")
     print(f"pružná stěnka: přetvoření {strain*100:.2f} %, síla ~{192*2000*(TOP*CLIP_T**3/12)*LIP/CLIP_L**3:.0f} N")
 
 
@@ -87,14 +91,16 @@ def teardrop(cy, cz, d, up=True):
 
 
 def ramecek():
-    body = box(X0, -RAIL, 0, X1, Y_R, GAP) - box(0, 0, -1, WIN_W, WIN_H, GAP + 1)
-    # krajní očka: kruh + plná pata k podložce
+    body = box(X0, -RAIL, 0, X1, Y_R, GAP) - box(0, 0, -1, WIN_W, Y_R + 1, GAP + 1)   # U
+    # krajní očka: kruh + plná pata k podložce, díra pro čep víčka
     ok = circle(Y_H, Z_H, KR) + CrossSection.square([Y_H + KR - Y_R, Z_H]).translate([Y_R - 0.01, 0])
-    ok = ok - teardrop(Y_H, Z_H, HOLE_F, up=True)
+    hole = teardrop(Y_H, Z_H, 2 * HOLE_R, up=True) ^ CrossSection.square([10, Z_H + HOLE_R * 1.15]).translate([Y_H - 5, 0])
+    ok = ok - hole                                     # kapka se seříznutou špičkou (krátký most)
     for a, b in ((X0, X0 + KN), (X1 - KN, X1)):
         body = body + along_x(ok, a, b)
-    # zarážka pro otevřenou polohu (pod okem víčka, za osou)
-    body = body + box(X0 + KN - 0.01, Y_H + 1.6, 0, X1 - KN + 0.01, Y_H + KR + 1.5, STOP_Z)
+    # zarážky pro otevřenou polohu (pod okem víčka, za osou) – jen u ok, boky zůstanou volné
+    body = body + box(X0 + KN - 0.01, Y_H + 1.6, 0, X0 + KN + STOP_LEN, Y_H + KR + 1.5, STOP_Z)
+    body = body + box(X1 - KN - STOP_LEN, Y_H + 1.6, 0, X1 - KN + 0.01, Y_H + KR + 1.5, STOP_Z)
     # západka: stěnka po celé délce zářezu + tuhé konce, zobáček se 45° plochami
     a, b = XC - CLIP_L / 2 - NOTCH, XC + CLIP_L / 2 + NOTCH
     zl = TOP + 0.05                                   # spodek zobáčku
@@ -112,8 +118,11 @@ def vicko_sestava():
     # oko: kruh, spojka k desce, hrana CORNER na vnější straně
     ok = CrossSection.hull(circle(Y_H, Z_H, KR) + CrossSection.square([KR + CORNER, 0.01]).translate([Y_H - KR, TOP - 0.01]))
     ok = ok + CrossSection.square([Y_H - (Y_R - 0.5), LID]).translate([Y_R - 0.5, GAP])
-    ok = ok - teardrop(Y_H, Z_H, HOLE_L, up=False)      # při tisku vzhůru nohama -> špička nahoru
     plate = plate + along_x(ok, LK0, LK1)
+    # čepy: čtverec natočený o 45° (všechny stěny 45° -> tisk bez podpor, v kulaté díře se vystředí)
+    r = PIN_R
+    pin = CrossSection([[(r, 0), (0, r), (-r, 0), (0, -r)]]).translate([Y_H, Z_H])
+    plate = plate + along_x(pin, LK0 - AX - PIN_LEN, LK0 + 0.01) + along_x(pin, LK1 - 0.01, LK1 + AX + PIN_LEN)
     # výřez pro západku: víčko tam končí za stěnkou
     a, b = XC - CLIP_L / 2 - NOTCH - 0.3, XC + CLIP_L / 2 + NOTCH + 0.3
     plate = plate - box(a, -RAIL - TAB - 1, GAP - 1, b, Y_LE, TOP + 1)
@@ -143,24 +152,15 @@ def _flat(m, flip=False):
 CA, CB = XC - CLIP_L / 2 - NOTCH - 5, XC + CLIP_L / 2 + NOTCH + 5   # rozsah testu západky
 
 
-def test_pant_ramecek():
-    return _flat(ramecek() ^ box(X0 - 1, Y_R - 3, -1, X1 + 1, Y_H + 10, 10))
-
-
 def test_pant_vicko():
-    return _flat(vicko_sestava() ^ box(X0 - 1, Y_R - 6, -1, X1 + 1, Y_H + 10, 10), flip=True)
-
-
-def test_zapadka_ramecek():
-    return _flat(ramecek() ^ box(CA, -RAIL - 1, -1, CB, 0, 10))
+    return _flat(vicko_sestava() ^ box(X0 - 5, Y_R - 6, -1, X1 + 5, Y_H + 10, 10), flip=True)
 
 
 def test_zapadka_vicko():
     return _flat(vicko_sestava() ^ box(CA, -RAIL - TAB - 1, -1, CB, -2, 10), flip=True)
 
 
-TESTY = [("test_pant_ramecek", test_pant_ramecek), ("test_pant_vicko", test_pant_vicko),
-         ("test_zapadka_ramecek", test_zapadka_ramecek), ("test_zapadka_vicko", test_zapadka_vicko)]
+TESTY = [("test_pant_vicko", test_pant_vicko), ("test_zapadka_vicko", test_zapadka_vicko)]
 
 
 def to_mesh(m):
