@@ -29,7 +29,7 @@ TAB = 3.0          # o kolik víčko přečnívá dole (za to se otevírá)
 
 # pant
 PIN_R = 1.2        # čep na víčku: čtverec natočený o 45°, PIN_R = od středu do rohu
-PIN_LEN = 1.5      # jak hluboko čep zajede do oka rámečku
+PIN_LEN = 2.0      # jak hluboko čep zajede do oka rámečku
 HOLE_R = 1.35      # poloměr díry v oku rámečku (rohy čepu mají vůli 0.15)
 STOP_LEN = 6.0     # délka zarážek u ok rámečku
 KR = 2.5           # poloměr oka pantu
@@ -40,9 +40,9 @@ CORNER = 1.2       # hrana na oku víčka (zarážka v otevřené poloze, zárov
 STOP_Z = 0.9       # výška zarážky rámečku (vyšší = víčko se zastaví dřív)
 
 # západka
-CLIP_L = 16.0      # pružná délka stěnky (delší = měkčí)
-CLIP_T = 0.8       # tloušťka stěnky (tlustší = tužší)
-LIP = 0.5          # o kolik zobáček přesahuje přes víčko (víc = drží pevněji)
+CLIP_L = 32.0      # pružná délka stěnky (delší = měkčí)
+CLIP_T = 1.4       # tloušťka stěnky (tlustší = tužší)
+LIP = 1.0          # o kolik zobáček přesahuje přes víčko (víc = drží pevněji)
 CLIP_SLIT = 0.5    # mezera za stěnkou
 CLIP_FLOOR = 0.6   # stěnka začíná nad panelem (nepřilepí se)
 NOTCH = 4.0        # tuhá část stěnky na každém konci (víčko je tam zkrácené)
