@@ -29,7 +29,7 @@ TAB = 3.0          # o kolik víčko přečnívá dole (za to se otevírá)
 
 # pant
 PIN_R = 1.2        # čep na víčku: čtverec natočený o 45°, PIN_R = od středu do rohu
-PIN_LEN = 2.0      # jak hluboko čep zajede do oka rámečku
+PIN_LEN = 4.0      # jak hluboko čep zajede do oka rámečku
 HOLE_R = 1.35      # poloměr díry v oku rámečku (rohy čepu mají vůli 0.15)
 STOP_LEN = 6.0     # délka zarážek u ok rámečku
 KR = 2.5           # poloměr oka pantu
