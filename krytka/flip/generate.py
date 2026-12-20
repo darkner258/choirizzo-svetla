@@ -40,8 +40,8 @@ CORNER = 1.2       # hrana na oku víčka (zarážka v otevřené poloze, zárov
 STOP_Z = 0.9       # výška zarážky rámečku (vyšší = víčko se zastaví dřív)
 
 # západka
-CLIP_L = 32.0      # pružná délka stěnky (delší = měkčí)
-CLIP_T = 1.4       # tloušťka stěnky (tlustší = tužší)
+CLIP_L = 16.0      # pružná délka stěnky (delší = měkčí)
+CLIP_T = 0.8       # tloušťka stěnky (tlustší = tužší)
 LIP = 1.0          # o kolik zobáček přesahuje přes víčko (víc = drží pevněji)
 CLIP_SLIT = 0.5    # mezera za stěnkou
 CLIP_FLOOR = 0.6   # stěnka začíná nad panelem (nepřilepí se)
