@@ -22,15 +22,15 @@ GAP = 3.0          # výška víčka nad panelem (místo pro vystouplá tlačít
 LID = 2.0          # tloušťka víčka = výška rybiny
 GROOVE = 3.0       # jak daleko víčko zajede pod lištu (dole), nahoře o LID méně (45°)
 WALL = 5.0         # vnější stěna lišty (lepicí plocha = GROOVE + WALL)
-FIT = 0.3          # vůle víčka v drážce do strany (víčko jde ztuha -> zvětšit)
-FIT_Z = 0.2        # vůle na tloušťku
+FIT = 0.15          # vůle víčka v drážce do strany (víčko jde ztuha -> zvětšit)
+FIT_Z = 0.1        # vůle na tloušťku
 TAB_H = 6.0        # o kolik víčko přečnívá nahoře (úchyt)
 GROOVE_B = 6.5     # jak hluboko víčko zajede do spodní lišty (místo pro aretaci)
 
 # aretace
 TONGUE_W = 7.0     # šířka pružného jazýčku
 TONGUE_L = 12.0    # délka jazýčku (delší = měkčí)
-SLIT = 1.0         # šířka zářezů kolem jazýčku
+SLIT = 0.5         # šířka zářezů kolem jazýčku
 BUMP_R = 1.2       # poloměr výstupku
 BUMP_H = 0.7       # o kolik výstupek vyčnívá (víc = drží pevněji)
 BUMP_Y = 3.0       # vzdálenost výstupku od dolního konce víčka
